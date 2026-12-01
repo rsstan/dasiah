@@ -16,6 +16,11 @@ validation and contract tests, the gateway route table (`routes.json`), event ty
 schemas and the RabbitMQ topology. `@heatmap/contracts` exports them together with
 `validateEvent()`. CI regenerates and fails when the committed output differs.
 
+**In the browser:** the gateway serves Swagger UI of the public API at `/api/docs`
+(https://dasiah.app/api/docs; locally http://localhost:8080/api/docs) and the document itself at
+`/api/docs/json` (`apps/gateway/src/docs.ts`). Every operation with a request body has an
+`example`; a unit test checks each example against its schema (`packages/contracts/src/index.test.ts`).
+
 ## Common rules
 
 - JSON, `camelCase`. Errors: `application/problem+json` with `type`, `title`, `status`,

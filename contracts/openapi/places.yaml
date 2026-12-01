@@ -107,6 +107,14 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CreatePlaceRequest'
+            example:
+              {
+                kind: home,
+                label: Home,
+                addressText: 'Marszałkowska 1, Warszawa',
+                cityCode: waw,
+                location: { lat: 52.2297, lon: 21.0122 },
+              }
       responses:
         '201':
           description: Saved.
@@ -151,6 +159,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdatePlaceRequest'
+            example: { label: "Parents' home" }
       responses:
         '200':
           description: Updated place.

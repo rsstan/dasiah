@@ -798,6 +798,16 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "kind": "home",
+                "label": "Home",
+                "addressText": "Marszałkowska 1, Warszawa",
+                "cityCode": "waw",
+                "location": {
+                  "lat": 52.2297,
+                  "lon": 21.0122
+                }
               }
             }
           }
@@ -1297,6 +1307,9 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "label": "Parents' home"
               }
             }
           }

@@ -428,6 +428,17 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "cityCode": "waw",
+                 *       "origin": {
+                 *         "lat": 52.2297,
+                 *         "lon": 21.0122
+                 *       },
+                 *       "time": "08:00",
+                 *       "windowMinutes": 30
+                 *     }
+                 */
                 "application/json": components["schemas"]["CalculationRequest"];
             };
         };

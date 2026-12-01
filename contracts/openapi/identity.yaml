@@ -35,6 +35,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
+            example: { email: ann@example.com, password: correct-horse-battery, displayName: Ann, locale: en }
       responses:
         '201':
           description: Account created. The user signs in with `/auth/login`.
@@ -67,6 +68,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/LoginRequest'
+            example: { email: ann@example.com, password: correct-horse-battery }
       responses:
         '200':
           description: Signed in. The refresh token is set as a cookie.
@@ -177,6 +179,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/UpdateProfileRequest'
+            example: { displayName: Ann K., locale: pl }
       responses:
         '200':
           description: Updated profile.
@@ -234,6 +237,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ChangePasswordRequest'
+            example: { currentPassword: correct-horse-battery, newPassword: staple-battery-horse-2 }
       responses:
         '200':
           description: Password changed; all previous sessions ended, a new one started.

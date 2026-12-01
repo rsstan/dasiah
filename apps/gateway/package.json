@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@fastify/cors": "11.4.3",
+    "@fastify/swagger": "9.9.5",
+    "@fastify/swagger-ui": "6.1.5",
     "@heatmap/common": "workspace:*",
     "@heatmap/contracts": "workspace:*",
     "cockatiel": "4.0.0",

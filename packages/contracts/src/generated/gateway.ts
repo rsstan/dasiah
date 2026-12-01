@@ -1015,6 +1015,14 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "email": "ann@example.com",
+                 *       "password": "correct-horse-battery",
+                 *       "displayName": "Ann",
+                 *       "locale": "en"
+                 *     }
+                 */
                 "application/json": components["schemas"]["RegisterRequest"];
             };
         };
@@ -1051,6 +1059,12 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "email": "ann@example.com",
+                 *       "password": "correct-horse-battery"
+                 *     }
+                 */
                 "application/json": components["schemas"]["LoginRequest"];
             };
         };
@@ -1214,6 +1228,12 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "displayName": "Ann K.",
+                 *       "locale": "pl"
+                 *     }
+                 */
                 "application/json": components["schemas"]["UpdateProfileRequest"];
             };
         };
@@ -1250,6 +1270,12 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "currentPassword": "correct-horse-battery",
+                 *       "newPassword": "staple-battery-horse-2"
+                 *     }
+                 */
                 "application/json": components["schemas"]["ChangePasswordRequest"];
             };
         };
@@ -1537,6 +1563,17 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "cityCode": "waw",
+                 *       "origin": {
+                 *         "lat": 52.2297,
+                 *         "lon": 21.0122
+                 *       },
+                 *       "time": "08:00",
+                 *       "windowMinutes": 30
+                 *     }
+                 */
                 "application/json": components["schemas"]["CalculationRequest"];
             };
         };
@@ -1738,6 +1775,18 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "kind": "home",
+                 *       "label": "Home",
+                 *       "addressText": "Marszałkowska 1, Warszawa",
+                 *       "cityCode": "waw",
+                 *       "location": {
+                 *         "lat": 52.2297,
+                 *         "lon": 21.0122
+                 *       }
+                 *     }
+                 */
                 "application/json": components["schemas"]["CreatePlaceRequest"];
             };
         };
@@ -1816,6 +1865,11 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "label": "Parents' home"
+                 *     }
+                 */
                 "application/json": components["schemas"]["UpdatePlaceRequest"];
             };
         };

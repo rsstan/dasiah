@@ -451,6 +451,18 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "kind": "home",
+                 *       "label": "Home",
+                 *       "addressText": "Marszałkowska 1, Warszawa",
+                 *       "cityCode": "waw",
+                 *       "location": {
+                 *         "lat": 52.2297,
+                 *         "lon": 21.0122
+                 *       }
+                 *     }
+                 */
                 "application/json": components["schemas"]["CreatePlaceRequest"];
             };
         };
@@ -529,6 +541,11 @@ export interface operations {
         };
         requestBody: {
             content: {
+                /**
+                 * @example {
+                 *       "label": "Parents' home"
+                 *     }
+                 */
                 "application/json": components["schemas"]["UpdatePlaceRequest"];
             };
         };

@@ -128,6 +128,18 @@ beforeEach(async () => {
 });
 
 describe('routing and headers', () => {
+  it('serves the API documentation with its own content security policy, the API keeps the strict one', async () => {
+    const page = await call('GET', '/api/docs/');
+    expect(page.statusCode).toBe(200);
+    expect(page.headers['content-type']).toMatch(/text\/html/);
+    expect(page.headers['content-security-policy']).toContain("script-src 'self'");
+    const doc = await call('GET', '/api/docs/json');
+    expect(doc.statusCode).toBe(200);
+    expect(doc.json()).toMatchObject({ openapi: '3.1.0', servers: [{ url: '/api/v1' }] });
+    const api = await call('GET', '/api/v1/cities');
+    expect(api.headers['content-security-policy']).toBe("default-src 'none'; frame-ancestors 'none'");
+  });
+
   it('forwards a public request with a new correlation id and returns the upstream answer', async () => {
     const res = await call('GET', '/api/v1/cities?lang=en', { authorization: '', 'x-forwarded-for': '6.6.6.6' });
     expect(res.statusCode).toBe(200);

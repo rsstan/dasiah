@@ -169,7 +169,7 @@ RabbitMQ, tracing (Jaeger). Open points below; minimum first.
       Done when: no `'admin'` literal outside one module; `specs/backend.md#solid` points to the code.
 - [x] B.3 Dependencies: `pnpm audit` without critical or high findings (overrides or upgrades for cross-spawn, glob, minimatch, qs); audit in CI.
       Done when: `pnpm audit --audit-level=high` passes in CI.
-- [ ] B.4 API documentation viewable in the browser: Swagger UI of the gateway contract on dasiah.app.
+- [x] B.4 API documentation viewable in the browser: Swagger UI of the gateway contract on dasiah.app.
       Done when: `https://dasiah.app/api/docs` shows every public operation with examples.
 - [ ] B.5 No stand-ins in production: Vilnius with a real timetable and real car routing (own OSRM); the stand-ins are not started on the server.
       Done when: both cities compute maps with real data; `docker ps` on the server shows no stub.

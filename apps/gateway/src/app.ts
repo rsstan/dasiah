@@ -6,11 +6,12 @@ import type { ServiceName } from '@heatmap/contracts';
 import { createClient } from 'redis';
 import { Authenticator } from './auth.ts';
 import type { Config } from './config.ts';
+import { registerDocs } from './docs.ts';
 import { PREFIX, registerProxyRoutes } from './proxy.ts';
 import { RateLimiter } from './rate-limit.ts';
 import { Upstream } from './upstream.ts';
 
-/** Sent on every response; the API serves JSON only, never documents to render. */
+/** Sent on every response. The API serves JSON; the one HTML page is the API documentation (docs.ts). */
 const SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'x-frame-options': 'DENY',
@@ -84,6 +85,9 @@ export async function createGateway(config: Config, logger: Logger): Promise<Gat
     ],
     maxAge: 600,
   });
+
+  // Swagger UI sets its own content security policy for its pages (scripts and styles of its own).
+  await registerDocs(app);
 
   registerProxyRoutes(app, {
     authenticator: new Authenticator({

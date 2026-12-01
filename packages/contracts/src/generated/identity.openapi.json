@@ -89,6 +89,12 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "email": "ann@example.com",
+                "password": "correct-horse-battery",
+                "displayName": "Ann",
+                "locale": "en"
               }
             }
           }
@@ -445,6 +451,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "email": "ann@example.com",
+                "password": "correct-horse-battery"
               }
             }
           }
@@ -1622,6 +1632,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "displayName": "Ann K.",
+                "locale": "pl"
               }
             }
           }
@@ -2310,6 +2324,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "currentPassword": "correct-horse-battery",
+                "newPassword": "staple-battery-horse-2"
               }
             }
           }

@@ -117,6 +117,12 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "email": "ann@example.com",
+                "password": "correct-horse-battery",
+                "displayName": "Ann",
+                "locale": "en"
               }
             }
           }
@@ -641,6 +647,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "email": "ann@example.com",
+                "password": "correct-horse-battery"
               }
             }
           }
@@ -2820,6 +2830,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "displayName": "Ann K.",
+                "locale": "pl"
               }
             }
           }
@@ -3417,6 +3431,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "currentPassword": "correct-horse-battery",
+                "newPassword": "staple-battery-horse-2"
               }
             }
           }
@@ -7909,6 +7927,15 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "cityCode": "waw",
+                "origin": {
+                  "lat": 52.2297,
+                  "lon": 21.0122
+                },
+                "time": "08:00",
+                "windowMinutes": 30
               }
             }
           }
@@ -10974,6 +11001,16 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "kind": "home",
+                "label": "Home",
+                "addressText": "Marszałkowska 1, Warszawa",
+                "cityCode": "waw",
+                "location": {
+                  "lat": 52.2297,
+                  "lon": 21.0122
+                }
               }
             }
           }
@@ -12051,6 +12088,9 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "label": "Parents' home"
               }
             }
           }

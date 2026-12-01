@@ -70,6 +70,7 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CalculationRequest'
+            example: { cityCode: waw, origin: { lat: 52.2297, lon: 21.0122 }, time: '08:00', windowMinutes: 30 }
       responses:
         '200':
           description: Cache hit.
