@@ -8,6 +8,7 @@
   },
   "scripts": {
     "lint": "eslint . --max-warnings 0 && prettier --check .",
+    "deps:audit": "pnpm audit --audit-level high",
     "format": "prettier --write .",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
     "test": "vitest run --project unit",

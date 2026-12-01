@@ -12,6 +12,7 @@ How the services are built, how to run them and where each back-end criterion is
 - [Layers](#layers)
 - [SOLID](#solid)
 - [Repeated values](#repeated-values)
+- [Dependencies](#dependencies)
 
 ## Layers
 
@@ -47,3 +48,17 @@ mirror the SQL migrations and are compared with the real database by
 | Problem types of accessibility | [problems.ts](../services/accessibility/src/problems.ts) | Use cases, OSRM client, routes, error codes of failed calculations |
 | City time zone | `transit.cities.timezone` (reference data) | Served with the hex-access artifact; accessibility takes "today" in the city's zone from it |
 | Event names | AsyncAPI ([heatmap-events.yaml](../contracts/asyncapi/heatmap-events.yaml)) -> generated types | Handler maps are keyed by the generated event union, so a misspelt name does not compile |
+
+## Dependencies
+
+- Only open-source packages from npm, with exact versions in `package.json` and the lockfile;
+  no paid libraries.
+- `pnpm deps:audit` (`pnpm audit --audit-level high`) runs in CI with the linter on every push
+  and pull request: a critical or high advisory in any dependency fails the build.
+- Advisories in packages we do not depend on directly are fixed with `overrides` in
+  [pnpm-workspace.yaml](../pnpm-workspace.yaml), each pinned to the vulnerable range only.
+  On 2026-12-01 these were cross-spawn (critical, Windows only), glob, minimatch and qs, all in
+  dev and test tools (testcontainers, node-pg-migrate, typescript-eslint, Stryker). After the
+  overrides `pnpm audit` reports no known vulnerabilities, and the tools were checked: lint, all
+  450 tests (Testcontainers, migrations) and a Stryker dry run.
+

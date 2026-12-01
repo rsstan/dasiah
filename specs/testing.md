@@ -142,7 +142,7 @@ not break them.
 ## CI and quality gates
 
 [.github/workflows/ci.yml](../.github/workflows/ci.yml), on pull requests and on demand. A push to
-`develop` or `main` runs only the linter.
+`develop` or `main` runs only the linter and the dependency audit (`pnpm deps:audit`).
 
 | Gate | Fails when |
 | --- | --- |

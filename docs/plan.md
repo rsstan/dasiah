@@ -167,7 +167,7 @@ RabbitMQ, tracing (Jaeger). Open points below; minimum first.
       Done when: no SQL outside `repositories/`; a test fails when a Drizzle table differs from the database; all suites green.
 - [x] B.2 Code quality: role names and other repeated literals as constants; city time zones from the city data instead of a table in code; shared start-up code of the five `main.ts`; SOLID with examples from the code.
       Done when: no `'admin'` literal outside one module; `specs/backend.md#solid` points to the code.
-- [ ] B.3 Dependencies: `pnpm audit` without critical or high findings (overrides or upgrades for cross-spawn, glob, minimatch, qs); audit in CI.
+- [x] B.3 Dependencies: `pnpm audit` without critical or high findings (overrides or upgrades for cross-spawn, glob, minimatch, qs); audit in CI.
       Done when: `pnpm audit --audit-level=high` passes in CI.
 - [ ] B.4 API documentation viewable in the browser: Swagger UI of the gateway contract on dasiah.app.
       Done when: `https://dasiah.app/api/docs` shows every public operation with examples.
