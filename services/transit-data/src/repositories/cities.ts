@@ -1,9 +1,8 @@
 // Cities, their grid and coverage (schema transit only).
-import { sql, type Kysely } from 'kysely';
+import { databaseError, type Database } from '@heatmap/common';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { GridCell } from '../domain/grid.ts';
-import type { TransitDb } from './schema.ts';
-
-type Db = Kysely<TransitDb>;
+import { activeFeeds, cities, cityCoverage, feedSources, feedVersions, hexCells } from './schema.ts';
 
 export interface CityRow {
   readonly cityId: number;
@@ -21,70 +20,64 @@ export interface CityRow {
   readonly validTo: string | null;
 }
 
-function selectCities(db: Db) {
+function selectCities(db: Database) {
+  const active = db
+    .select({
+      feedVersionId: activeFeeds.feedVersionId,
+      validFrom: activeFeeds.validFrom,
+      validTo: activeFeeds.validTo,
+    })
+    .from(activeFeeds)
+    .where(eq(activeFeeds.cityCode, cities.code))
+    .orderBy(desc(activeFeeds.activatedAt))
+    .limit(1)
+    .as('af');
   return db
-    .selectFrom('transit.cities as c')
-    .leftJoinLateral(
-      (eb) =>
-        eb
-          .selectFrom('transit.v_active_feeds as af')
-          .select(['af.feed_version_id', 'af.valid_from', 'af.valid_to'])
-          .whereRef('af.city_code', '=', 'c.code')
-          .orderBy('af.activated_at', 'desc')
-          .limit(1)
-          .as('af'),
-      (join) => join.onTrue(),
-    )
-    .select([
-      'c.city_id as cityId',
-      'c.code',
-      'c.name',
-      sql<string>`c.country_code::text`.as('countryCode'),
-      'c.timezone',
-      'c.h3_resolution as h3Resolution',
-      sql<number>`ST_XMin(c.bounds)`.as('west'),
-      sql<number>`ST_YMin(c.bounds)`.as('south'),
-      sql<number>`ST_XMax(c.bounds)`.as('east'),
-      sql<number>`ST_YMax(c.bounds)`.as('north'),
-      'af.feed_version_id as feedVersionId',
-      'af.valid_from as validFrom',
-      'af.valid_to as validTo',
-    ]);
+    .select({
+      cityId: cities.cityId,
+      code: cities.code,
+      name: cities.name,
+      countryCode: cities.countryCode,
+      timezone: cities.timezone,
+      h3Resolution: cities.h3Resolution,
+      west: sql<number>`ST_XMin(${cities.bounds})`,
+      south: sql<number>`ST_YMin(${cities.bounds})`,
+      east: sql<number>`ST_XMax(${cities.bounds})`,
+      north: sql<number>`ST_YMax(${cities.bounds})`,
+      feedVersionId: active.feedVersionId,
+      validFrom: active.validFrom,
+      validTo: active.validTo,
+    })
+    .from(cities)
+    .leftJoinLateral(active, sql`true`)
+    .$dynamic();
 }
 
-export async function listEnabledCities(db: Db): Promise<CityRow[]> {
-  return selectCities(db).where('c.is_enabled', '=', true).orderBy('c.name').execute();
+export async function listEnabledCities(db: Database): Promise<CityRow[]> {
+  return selectCities(db).where(eq(cities.isEnabled, true)).orderBy(asc(cities.name));
 }
 
-export async function findCity(db: Db, code: string): Promise<CityRow | undefined> {
-  return selectCities(db).where('c.code', '=', code).executeTakeFirst();
+export async function findCity(db: Database, code: string): Promise<CityRow | undefined> {
+  const rows = await selectCities(db).where(eq(cities.code, code)).limit(1);
+  return rows[0];
 }
 
 /** undefined while no feed has been activated (the view is created WITH NO DATA). */
-export async function findCoverage(db: Db, code: string) {
-  return selectCoverage(db, code).catch((error: unknown) => {
-    if ((error as { code?: string }).code === '55000') {
+export async function findCoverage(db: Database, code: string) {
+  try {
+    const rows = await db
+      .select()
+      .from(cityCoverage)
+      .where(eq(cityCoverage.cityCode, code))
+      .orderBy(desc(cityCoverage.feedVersionId))
+      .limit(1);
+    return rows[0];
+  } catch (error) {
+    if (databaseError(error)?.code === '55000') {
       return undefined; // materialized view has not been populated yet
     }
     throw error;
-  });
-}
-
-function selectCoverage(db: Db, code: string) {
-  return db
-    .selectFrom('transit.mv_city_coverage')
-    .select([
-      'city_code as cityCode',
-      'feed_version_id as feedVersionId',
-      'hex_total as hexTotal',
-      'hex_with_stop as hexWithStop',
-      'stops',
-      'routes',
-      'trips',
-    ])
-    .where('city_code', '=', code)
-    .orderBy('feed_version_id', 'desc')
-    .executeTakeFirst();
+  }
 }
 
 /**
@@ -92,49 +85,45 @@ function selectCoverage(db: Db, code: string) {
  * (with their access stops), new cells are added. Returns the counts.
  */
 export async function replaceGrid(
-  db: Db,
+  db: Database,
   cityId: number,
   boundaryGeoJson: string,
   cells: readonly GridCell[],
 ): Promise<{ removed: number; added: number; total: number }> {
   await db
-    .updateTable('transit.cities')
-    .set({ bounds: sql<string>`ST_SetSRID(ST_GeomFromGeoJSON(${boundaryGeoJson}), 4326)` })
-    .where('city_id', '=', cityId)
-    .execute();
+    .update(cities)
+    .set({ bounds: sql`ST_SetSRID(ST_GeomFromGeoJSON(${boundaryGeoJson}), 4326)` })
+    .where(eq(cities.cityId, cityId));
   const ids = cells.map((c) => c.h3);
   const removed = await db
-    .deleteFrom('transit.hex_cells')
-    .where('city_id', '=', cityId)
-    .where(sql<boolean>`NOT (h3_index = ANY (${ids}::text[]))`)
-    .executeTakeFirst();
+    .delete(hexCells)
+    .where(and(eq(hexCells.cityId, cityId), sql`NOT (${hexCells.h3Index} = ANY (${sql.param(ids)}::text[]))`))
+    .returning({ h3Index: hexCells.h3Index });
   let added = 0;
   const chunk = 2_000;
   for (let i = 0; i < cells.length; i += chunk) {
     const part = cells.slice(i, i + chunk);
-    const result = await sql`
-      INSERT INTO transit.hex_cells (h3_index, city_id, centroid)
+    const result = await db.execute(sql`
+      INSERT INTO ${hexCells} (h3_index, city_id, centroid)
       SELECT h, ${cityId}, ST_SetSRID(ST_MakePoint(lon, lat), 4326)::geography
-      FROM unnest(${part.map((c) => c.h3)}::text[], ${part.map((c) => c.lon)}::float8[], ${part.map((c) => c.lat)}::float8[])
-           AS t(h, lon, lat)
-      ON CONFLICT (h3_index) DO NOTHING`.execute(db);
-    added += Number(result.numAffectedRows ?? 0n);
+      FROM unnest(${sql.param(part.map((c) => c.h3))}::text[], ${sql.param(part.map((c) => c.lon))}::float8[],
+                  ${sql.param(part.map((c) => c.lat))}::float8[]) AS t(h, lon, lat)
+      ON CONFLICT (h3_index) DO NOTHING`);
+    added += result.rowCount ?? 0;
   }
-  return { removed: Number(removed.numDeletedRows), added, total: cells.length };
+  return { removed: removed.length, added, total: cells.length };
 }
 
 /** Feed versions of a city whose access stops depend on the grid. */
-export async function loadedFeedVersions(db: Db, cityId: number): Promise<number[]> {
+export async function loadedFeedVersions(db: Database, cityId: number): Promise<number[]> {
   const rows = await db
-    .selectFrom('transit.feed_versions as v')
-    .innerJoin('transit.feed_sources as s', 's.feed_source_id', 'v.feed_source_id')
-    .select('v.feed_version_id')
-    .where('s.city_id', '=', cityId)
-    .where('v.status', 'in', ['validated', 'active'])
-    .execute();
-  return rows.map((r) => r.feed_version_id);
+    .select({ feedVersionId: feedVersions.feedVersionId })
+    .from(feedVersions)
+    .innerJoin(feedSources, eq(feedSources.feedSourceId, feedVersions.feedSourceId))
+    .where(and(eq(feedSources.cityId, cityId), inArray(feedVersions.status, ['validated', 'active'])));
+  return rows.map((r) => r.feedVersionId);
 }
 
-export async function rebuildHexStopAccess(db: Db, feedVersionId: number): Promise<void> {
-  await sql`CALL transit.rebuild_hex_stop_access(${feedVersionId})`.execute(db);
+export async function rebuildHexStopAccess(db: Database, feedVersionId: number): Promise<void> {
+  await db.execute(sql`CALL transit.rebuild_hex_stop_access(${feedVersionId})`);
 }

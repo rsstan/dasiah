@@ -5,19 +5,13 @@
 import { NotFoundError, ServiceUnavailableError } from '@heatmap/common';
 import type { AppContext } from '../context.ts';
 import type { Candidate } from '../geocoding/geocoder.ts';
+import { findCachedAnswer, storeAnswer, type CachedAnswer } from '../repositories/geocode-cache.ts';
 
 export const MAX_CANDIDATES = 5;
 
 /** Cache key: lower case, trimmed, inner whitespace collapsed (matches geocode_cache_norm). */
 export function normaliseQuery(q: string): string {
   return q.trim().toLowerCase().replace(/\s+/g, ' ');
-}
-
-interface CachedRow {
-  display_name: string;
-  lat: number;
-  lon: number;
-  fresh: boolean;
 }
 
 export async function geocode(ctx: AppContext, cityCode: string, q: string): Promise<{ items: Candidate[] }> {
@@ -28,13 +22,8 @@ export async function geocode(ctx: AppContext, cityCode: string, q: string): Pro
     throw new NotFoundError(`Unknown city ${cityCode}.`, { type: '/problems/unknown-city' });
   }
   const norm = normaliseQuery(q);
-  const { rows } = await ctx.pool.query<CachedRow>(
-    `SELECT display_name, ST_Y(geom::geometry) AS lat, ST_X(geom::geometry) AS lon, expires_at > now() AS fresh
-       FROM places.geocode_cache WHERE city_code = $1 AND query_norm = $2`,
-    [cityCode, norm],
-  );
-  const cached = rows[0];
-  const fromCache = (row: CachedRow) => ({ items: [{ displayName: row.display_name, lat: row.lat, lon: row.lon }] });
+  const cached = await findCachedAnswer(ctx.db, cityCode, norm);
+  const fromCache = (row: CachedAnswer) => ({ items: [{ displayName: row.displayName, lat: row.lat, lon: row.lon }] });
   if (cached?.fresh === true) {
     return fromCache(cached);
   }
@@ -59,14 +48,14 @@ export async function geocode(ctx: AppContext, cityCode: string, q: string): Pro
 
   const best = candidates[0];
   if (best !== undefined) {
-    await ctx.pool.query(
-      `INSERT INTO places.geocode_cache (city_code, query_norm, display_name, geom, provider, expires_at)
-       VALUES ($1, $2, $3, ST_SetSRID(ST_MakePoint($5, $4), 4326)::geography, $6, now() + make_interval(secs => $7))
-       ON CONFLICT (city_code, query_norm) DO UPDATE
-         SET display_name = EXCLUDED.display_name, geom = EXCLUDED.geom, provider = EXCLUDED.provider,
-             fetched_at = now(), expires_at = EXCLUDED.expires_at`,
-      [cityCode, norm, best.displayName, best.lat, best.lon, ctx.geocoder.provider, ctx.config.GEOCODE_CACHE_TTL_S],
-    );
+    await storeAnswer(ctx.db, {
+      cityCode,
+      queryNorm: norm,
+      displayName: best.displayName,
+      location: { lat: best.lat, lon: best.lon },
+      provider: ctx.geocoder.provider,
+      ttlS: ctx.config.GEOCODE_CACHE_TTL_S,
+    });
   }
   ctx.logger.info({ city: cityCode, candidates: candidates.length }, 'geocoded');
   return { items: candidates };

@@ -7,8 +7,8 @@ import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { PoolClient } from '@heatmap/common';
 import { parse } from 'csv-parse';
-import { from as copyFrom } from 'pg-copy-streams';
 import yauzl from 'yauzl';
+import { copyIntoStaging, stagingColumns } from '../repositories/gtfs-import.ts';
 import { STAGED_FILES, type StagingTable } from '../repositories/schema.ts';
 
 export class FeedFormatError extends Error {
@@ -87,16 +87,6 @@ function toCopyLines(feedVersionId: number, columns: readonly string[], file: st
   });
 }
 
-async function stagingColumns(client: PoolClient, table: StagingTable): Promise<string[]> {
-  const { rows } = await client.query<{ column_name: string }>(
-    `SELECT column_name FROM information_schema.columns
-      WHERE table_schema = 'transit_staging' AND table_name = $1 AND column_name <> 'feed_version_id'
-      ORDER BY ordinal_position`,
-    [table],
-  );
-  return rows.map((r) => r.column_name);
-}
-
 /** Streams the archive into staging; returns the rows copied per table. */
 export async function stageArchive(
   client: PoolClient,
@@ -116,9 +106,7 @@ export async function stageArchive(
     const counts: Record<string, number> = {};
     for (const [table, entry] of entries) {
       const columns = await stagingColumns(client, table);
-      const copy = client.query(
-        copyFrom(`COPY transit_staging.${table} (feed_version_id, ${columns.join(', ')}) FROM STDIN WITH (FORMAT csv)`),
-      );
+      const copy = copyIntoStaging(client, table, columns);
       try {
         await pipeline(
           await openEntry(zip, entry),

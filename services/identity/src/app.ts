@@ -3,7 +3,7 @@
 import {
   assertServiceRole,
   Broker,
-  createKysely,
+  createDatabase,
   createPool,
   createServer,
   OutboxPublisher,
@@ -15,7 +15,6 @@ import type { Config } from './config.ts';
 import type { AppContext } from './context.ts';
 import { TokenIssuer } from './domain/tokens.ts';
 import { registerRoutes } from './http/routes.ts';
-import type { IdentityDb } from './repositories/schema.ts';
 
 export const SERVICE = 'identity';
 export const SCHEMA = 'identity';
@@ -54,7 +53,7 @@ export async function createIdentityService(config: Config, logger: Logger): Pro
   await broker.start();
   outbox.start();
 
-  const ctx: AppContext = { config, logger, db: createKysely<IdentityDb>(pool), tokens, outbox };
+  const ctx: AppContext = { config, logger, db: createDatabase(pool), tokens, outbox };
   const app = createServer({
     logger,
     trustProxy: config.TRUST_PROXY,

@@ -6,7 +6,7 @@
 import {
   assertServiceRole,
   Broker,
-  createKysely,
+  createDatabase,
   createPool,
   createServer,
   EventConsumer,
@@ -52,7 +52,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
   await broker.start();
   outbox.start();
 
-  const ctx: AppContext = { config, logger, pool, db: createKysely<unknown>(pool), outbox };
+  const ctx: AppContext = { config, logger, pool, db: createDatabase(pool), outbox };
   const app = createServer({
     logger,
     trustProxy: true, // reachable only through the gateway on the internal network

@@ -4,6 +4,7 @@
 import {
   assertServiceRole,
   Broker,
+  createDatabase,
   createPool,
   createServer,
   EventConsumer,
@@ -44,7 +45,7 @@ export async function createService(config: Config, logger: Logger, geocoder?: G
   const ctx: AppContext = {
     config,
     logger,
-    pool,
+    db: createDatabase(pool),
     geocoder:
       geocoder ??
       (config.GEOCODER_PROVIDER === 'nominatim'

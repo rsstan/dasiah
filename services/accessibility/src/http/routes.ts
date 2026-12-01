@@ -5,6 +5,7 @@ import { openApiDocuments } from '@heatmap/contracts';
 import type { CalculationService } from '../calculation/calculations.ts';
 import type { CalculationInput } from '../calculation/request.ts';
 import type { AppContext } from '../context.ts';
+import { findLegend, findResults } from '../repositories/results.ts';
 
 const contract = (method: string, path: string) => routeSchema(openApiDocuments.accessibility, method, path);
 
@@ -18,16 +19,16 @@ export async function registerRoutes(
   calculations: CalculationService,
 ): Promise<void> {
   app.get('/legend', { schema: contract('get', '/legend') }, async (_req, reply) => {
-    const rows = await ctx.db.selectFrom('accessibility.ratio_classes').selectAll().orderBy('sort_order').execute();
+    const rows = await findLegend(ctx.db);
     reply.header('cache-control', 'public, max-age=3600');
     return {
       items: rows.map((r) => ({
         code: r.code,
         label: r.label,
-        minRatio: toNumber(r.min_ratio),
-        maxRatio: toNumber(r.max_ratio),
+        minRatio: toNumber(r.minRatio),
+        maxRatio: toNumber(r.maxRatio),
         color: r.color,
-        sortOrder: r.sort_order,
+        sortOrder: r.sortOrder,
       })),
     };
   });
@@ -62,22 +63,17 @@ export async function registerRoutes(
     if (calculation.status !== 'done') {
       throw new ConflictError(`The calculation is ${calculation.status}.`, { type: '/problems/calculation-not-done' });
     }
-    const rows = await ctx.db
-      .selectFrom('accessibility.v_calculation_results')
-      .select(['h3_index', 'transit_s', 'car_s', 'ratio', 'class_code'])
-      .where('calculation_id', '=', id)
-      .orderBy('h3_index')
-      .execute();
+    const rows = await findResults(ctx.db, id);
     const snapshot = ctx.timetables.current(calculation.cityCode);
     const body = JSON.stringify({
       calculationId: id,
       resolution: snapshot?.cells.resolution ?? 9,
       cells: rows.map((r) => ({
-        h3: r.h3_index,
-        transitS: r.transit_s,
-        carS: r.car_s,
+        h3: r.h3Index,
+        transitS: r.transitS,
+        carS: r.carS,
         ratio: toNumber(r.ratio),
-        class: r.class_code,
+        class: r.classCode,
       })),
     });
     reply

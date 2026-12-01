@@ -1,5 +1,5 @@
 // The signed-in user's own account: profile, password, erasure.
-import { ForbiddenError, NotFoundError, transaction } from '@heatmap/common';
+import { databaseError, ForbiddenError, NotFoundError, transaction } from '@heatmap/common';
 import type { AppContext, ClientInfo } from '../context.ts';
 import { hashPassword, verifyPassword } from '../domain/password.ts';
 import { revokeAllRefreshTokens } from '../repositories/refresh-tokens.ts';
@@ -66,7 +66,7 @@ export async function deleteAccount(ctx: AppContext, userId: string): Promise<vo
   try {
     await transaction(ctx.db, (trx) => anonymizeUser(trx, userId));
   } catch (error) {
-    if ((error as { code?: string }).code === 'P0002') {
+    if (databaseError(error)?.code === 'P0002') {
       throw new NotFoundError('The account does not exist.');
     }
     throw error;

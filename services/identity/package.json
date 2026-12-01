@@ -12,8 +12,8 @@
     "@fastify/cookie": "11.1.5",
     "@heatmap/common": "workspace:*",
     "@heatmap/contracts": "workspace:*",
-    "jose": "6.2.17",
-    "kysely": "0.29.9"
+    "drizzle-orm": "0.45.4",
+    "jose": "6.2.17"
   },
   "devDependencies": {
     "@heatmap/testing": "workspace:*"

@@ -10,10 +10,29 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConflictError, NotFoundError, withSpan, withTransaction, type PoolClient } from '@heatmap/common';
-import { sql } from 'kysely';
+import {
+  ConflictError,
+  databaseError,
+  databaseOf,
+  NotFoundError,
+  transaction,
+  withSpan,
+  withTransaction,
+} from '@heatmap/common';
 import type { AppContext } from '../context.ts';
-import { STAGED_FILES } from '../repositories/schema.ts';
+import {
+  deleteFeedVersion,
+  failUnfinished,
+  findByArchive,
+  findSource,
+  insertDownloaded,
+  insertDownloading,
+  markDownloaded,
+  markFailed,
+  markStaged,
+  type FeedSourceRow,
+} from '../repositories/feed-versions.ts';
+import { checkStaging, clearStaging, promoteFeed, setLocal } from '../repositories/gtfs-import.ts';
 import { downloadToFile, hashFile } from './download.ts';
 import { stageArchive } from './staging.ts';
 
@@ -25,11 +44,12 @@ export interface ImportStarted {
   readonly done: Promise<void>;
 }
 
-interface Source {
-  feedSourceId: number;
-  code: string;
-  url: string;
-  cityId: number;
+type Source = FeedSourceRow;
+
+/** What the admin sees: the database's own message, not the statement Drizzle wraps it in. */
+function failureReason(error: unknown): string {
+  const message = databaseError(error)?.message ?? (error instanceof Error ? error.message : String(error));
+  return message.slice(0, 2_000);
 }
 
 export class ImportError extends Error {
@@ -37,12 +57,6 @@ export class ImportError extends Error {
     super(message);
     this.name = 'ImportError';
   }
-}
-
-const STAGING_TABLES = Object.values(STAGED_FILES);
-
-async function setLocal(client: PoolClient, name: 'statement_timeout' | 'work_mem', value: string): Promise<void> {
-  await client.query('SELECT set_config($1, $2, true)', [name, value]);
 }
 
 export class Importer {
@@ -55,12 +69,7 @@ export class Importer {
 
   /** Versions left `downloaded` or `staged` by a crash or restart can never finish: mark them failed. */
   async failInterrupted(): Promise<number> {
-    const result = await this.ctx.db
-      .updateTable('transit.feed_versions')
-      .set({ status: 'failed', error_message: 'import interrupted (service restarted)' })
-      .where('status', 'in', ['downloading', 'downloaded', 'staged'])
-      .executeTakeFirst();
-    return Number(result.numUpdatedRows);
+    return failUnfinished(this.ctx.db, 'import interrupted (service restarted)');
   }
 
   /** Answers at once; the download and the import run in the background. */
@@ -71,12 +80,7 @@ export class Importer {
     let dir: string;
     try {
       dir = await mkdtemp(join(tmpdir(), 'gtfs-'));
-      const row = await this.ctx.db
-        .insertInto('transit.feed_versions')
-        .values({ feed_source_id: source.feedSourceId, sha256: null, storage_key: null, status: 'downloading' })
-        .returning('feed_version_id')
-        .executeTakeFirstOrThrow();
-      feedVersionId = row.feed_version_id;
+      feedVersionId = await insertDownloading(this.ctx.db, source.feedSourceId);
     } catch (error) {
       this.running.delete(source.feedSourceId);
       throw error;
@@ -107,14 +111,10 @@ export class Importer {
       }
       const key = `raw/${source.code}/${sha256.toString('hex')}.zip`;
       await this.ctx.storage.putFile(key, file);
-      await this.ctx.db
-        .updateTable('transit.feed_versions')
-        .set({ sha256, storage_key: key, status: 'downloaded' })
-        .where('feed_version_id', '=', feedVersionId)
-        .execute();
+      await markDownloaded(this.ctx.db, feedVersionId, sha256, key);
       logger.info({ source: source.code, feed_version_id: feedVersionId, bytes }, 'feed registered');
     } catch (error) {
-      const reason = (error instanceof Error ? error.message : String(error)).slice(0, 2_000);
+      const reason = failureReason(error);
       logger.warn({ source: source.code, feed_version_id: feedVersionId, err: error }, 'feed not imported');
       await this.markFailed(feedVersionId, reason);
       return;
@@ -127,23 +127,15 @@ export class Importer {
     source: Source,
     sha256: Buffer,
   ): Promise<{ feedVersionId: number; status: string } | undefined> {
-    const existing = await this.ctx.db
-      .selectFrom('transit.feed_versions')
-      .select(['feed_version_id', 'status'])
-      .where('feed_source_id', '=', source.feedSourceId)
-      .where('sha256', '=', sha256)
-      .executeTakeFirst();
+    const existing = await findByArchive(this.ctx.db, source.feedSourceId, sha256);
     if (existing === undefined) {
       return undefined;
     }
     if (existing.status !== 'failed') {
-      return { feedVersionId: existing.feed_version_id, status: existing.status };
+      return existing;
     }
     // A failed attempt of the same archive is replaced (it left nothing in the core tables).
-    await this.ctx.db
-      .deleteFrom('transit.feed_versions')
-      .where('feed_version_id', '=', existing.feed_version_id)
-      .execute();
+    await deleteFeedVersion(this.ctx.db, existing.feedVersionId);
     return undefined;
   }
 
@@ -168,11 +160,7 @@ export class Importer {
   }
 
   private async source(code: string): Promise<Source> {
-    const source = await this.ctx.db
-      .selectFrom('transit.feed_sources')
-      .select(['feed_source_id as feedSourceId', 'code', 'url', 'city_id as cityId'])
-      .where('code', '=', code)
-      .executeTakeFirst();
+    const source = await findSource(this.ctx.db, code);
     if (source === undefined) {
       throw new NotFoundError(`Unknown feed source ${code}.`);
     }
@@ -228,19 +216,15 @@ export class Importer {
     }
     const key = `raw/${source.code}/${sha256.toString('hex')}.zip`;
     await this.ctx.storage.putFile(key, file);
-    const row = await this.ctx.db
-      .insertInto('transit.feed_versions')
-      .values({ feed_source_id: source.feedSourceId, sha256, storage_key: key })
-      .returning(['feed_version_id', 'status'])
-      .executeTakeFirstOrThrow();
+    const row = await insertDownloaded(this.ctx.db, source.feedSourceId, sha256, key);
     if (origin !== undefined) {
-      this.ctx.logger.info({ feed_version_id: row.feed_version_id, file: origin }, 'imported from a local file');
+      this.ctx.logger.info({ feed_version_id: row.feedVersionId, file: origin }, 'imported from a local file');
     }
-    return { feedVersionId: row.feed_version_id, status: row.status, duplicate: false };
+    return { ...row, duplicate: false };
   }
 
   private async process(feedVersionId: number, source: Source, file: string): Promise<void> {
-    const { logger, pool, config } = this.ctx;
+    const { logger, pool, db, config } = this.ctx;
     const timings: Record<string, number> = {};
     const timed = async <T>(step: string, fn: () => Promise<T>): Promise<T> => {
       const started = Date.now();
@@ -252,12 +236,12 @@ export class Importer {
     };
     try {
       const staged = await timed('copy', () =>
+        // COPY needs the driver's connection; the rest of the transaction goes through Drizzle on it.
         withTransaction(pool, async (client) => {
-          await setLocal(client, 'statement_timeout', String(config.IMPORT_STATEMENT_TIMEOUT_MS));
+          const tx = databaseOf(client);
+          await setLocal(tx, 'statement_timeout', String(config.IMPORT_STATEMENT_TIMEOUT_MS));
           const counts = await stageArchive(client, feedVersionId, file);
-          await client.query(`UPDATE transit.feed_versions SET status = 'staged' WHERE feed_version_id = $1`, [
-            feedVersionId,
-          ]);
+          await markStaged(tx, feedVersionId);
           return counts;
         }),
       );
@@ -266,33 +250,15 @@ export class Importer {
       await timed('checks', () => this.checkStaging(feedVersionId, source));
 
       const core = await timed('promote', () =>
-        withTransaction(pool, async (client) => {
-          await setLocal(client, 'statement_timeout', String(config.IMPORT_STATEMENT_TIMEOUT_MS));
-          await setLocal(client, 'work_mem', '128MB');
-          await client.query('CALL transit.promote_feed($1)', [feedVersionId]);
-          // Statistics for the rows just added (visible to ANALYZE in this transaction), so the
-          // next steps and the first timetable export get sensible plans.
-          await client.query('SELECT transit.analyze_feed_tables()');
-          await client.query('CALL transit.rebuild_transfers($1)', [feedVersionId]);
-          await client.query('CALL transit.rebuild_hex_stop_access($1)', [feedVersionId]);
-          await client.query('SELECT transit.analyze_feed_tables()');
-          const { rows } = await client.query<Record<string, number>>(
-            `SELECT (SELECT count(*) FROM transit.agencies WHERE feed_version_id = $1) AS agencies,
-                    (SELECT count(*) FROM transit.routes WHERE feed_version_id = $1) AS routes,
-                    (SELECT count(*) FROM transit.stops WHERE feed_version_id = $1) AS stops,
-                    (SELECT count(*) FROM transit.trips WHERE feed_version_id = $1) AS trips,
-                    (SELECT count(*) FROM transit.stop_times WHERE feed_version_id = $1) AS stop_times,
-                    (SELECT count(*) FROM transit.service_dates WHERE feed_version_id = $1) AS service_dates,
-                    (SELECT count(*) FROM transit.transfers WHERE feed_version_id = $1) AS transfers,
-                    (SELECT count(*) FROM transit.hex_stop_access WHERE feed_version_id = $1) AS hex_stop_access`,
-            [feedVersionId],
-          );
-          return rows[0];
+        transaction(db, async (tx) => {
+          await setLocal(tx, 'statement_timeout', String(config.IMPORT_STATEMENT_TIMEOUT_MS));
+          await setLocal(tx, 'work_mem', '128MB');
+          return promoteFeed(tx, feedVersionId);
         }),
       );
       logger.info({ feed_version_id: feedVersionId, source: source.code, rows: core, ...timings }, 'feed validated');
     } catch (error) {
-      const reason = (error instanceof Error ? error.message : String(error)).slice(0, 2_000);
+      const reason = failureReason(error);
       logger.error(
         { feed_version_id: feedVersionId, source: source.code, err: error, ...timings },
         'feed import failed',
@@ -303,29 +269,15 @@ export class Importer {
 
   /** Checks of docs/05-algorithms.md that promote_feed does not do: warnings, failure above a threshold. */
   private async checkStaging(feedVersionId: number, source: Source): Promise<void> {
-    const { rows } = await sql<{ stops: number; outside: number; short_trips: number }>`
-      SELECT
-        (SELECT count(*) FROM transit_staging.stops s WHERE s.feed_version_id = ${feedVersionId}
-           AND coalesce(nullif(btrim(s.location_type), ''), '0') = '0') AS stops,
-        (SELECT count(*) FROM transit_staging.stops s, transit.cities c
-          WHERE s.feed_version_id = ${feedVersionId} AND c.city_id = ${source.cityId}
-            AND coalesce(nullif(btrim(s.location_type), ''), '0') = '0'
-            AND NOT ST_DWithin(c.bounds::geography,
-                               ST_SetSRID(ST_MakePoint(s.stop_lon::float8, s.stop_lat::float8), 4326)::geography, 1500)) AS outside,
-        (SELECT count(*) FROM (SELECT trip_id FROM transit_staging.stop_times WHERE feed_version_id = ${feedVersionId}
-                               GROUP BY trip_id HAVING count(*) < 2) t) AS short_trips`.execute(this.ctx.db);
-    const check = rows[0];
-    if (check === undefined) {
-      return;
-    }
+    const check = await checkStaging(this.ctx.db, feedVersionId, source.cityId);
     const share = check.stops === 0 ? 0 : check.outside / check.stops;
-    if (check.outside > 0 || check.short_trips > 0) {
+    if (check.outside > 0 || check.shortTrips > 0) {
       this.ctx.logger.warn(
         {
           feed_version_id: feedVersionId,
           stops: check.stops,
           stops_outside_city: check.outside,
-          trips_with_one_stop: check.short_trips,
+          trips_with_one_stop: check.shortTrips,
         },
         'feed quality warnings',
       );
@@ -339,14 +291,9 @@ export class Importer {
 
   private async markFailed(feedVersionId: number, reason: string): Promise<void> {
     try {
-      await withTransaction(this.ctx.pool, async (client) => {
-        for (const table of STAGING_TABLES) {
-          await client.query(`DELETE FROM transit_staging.${table} WHERE feed_version_id = $1`, [feedVersionId]);
-        }
-        await client.query(
-          `UPDATE transit.feed_versions SET status = 'failed', error_message = $2 WHERE feed_version_id = $1`,
-          [feedVersionId, reason],
-        );
+      await transaction(this.ctx.db, async (tx) => {
+        await clearStaging(tx, feedVersionId);
+        await markFailed(tx, feedVersionId, reason);
       });
     } catch (error) {
       this.ctx.logger.error(

@@ -5,10 +5,8 @@
 // Loading a new feed version builds the whole snapshot first and then replaces the reference
 // in one assignment, so a calculation never sees half of a timetable; if loading fails, the
 // previous snapshot keeps serving.
-import { sql, type Kysely } from 'kysely';
 import type { Logger } from '@heatmap/common';
 import { buildTimetable, type Timetable } from '../raptor/timetable.ts';
-import type { AccessibilityDb } from '../repositories/schema.ts';
 import type { ActiveFeed, TransitClient } from './transit-client.ts';
 
 export interface HexCells {
@@ -157,19 +155,4 @@ export class TimetableStore {
     }
     return loading;
   }
-}
-
-/** Records a loaded snapshot as the current one of its city (the trigger clears the previous). */
-export async function recordSnapshot(db: Kysely<AccessibilityDb>, snapshot: Snapshot): Promise<void> {
-  await db
-    .insertInto('accessibility.feed_snapshots')
-    .values({
-      feed_version_id: snapshot.feedVersionId,
-      city_code: snapshot.cityCode,
-      valid_from: snapshot.validFrom,
-      valid_to: snapshot.validTo,
-      is_current: true,
-    })
-    .onConflict((oc) => oc.column('feed_version_id').doUpdateSet({ is_current: true, loaded_at: sql<Date>`now()` }))
-    .execute();
 }

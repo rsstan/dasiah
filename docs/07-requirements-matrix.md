@@ -100,3 +100,12 @@ Plan: phase 8A in `docs/plan.md`. Status as of 2026-11-23.
 | Quality gates | Coverage and mutation thresholds, lint, types, no flaky passes | `specs/testing.md#ci-and-quality-gates` | ready |
 | Rationale, defects found, recommendations | `specs/testing.md` | Document | ready |
 | Load tests | `tests/load`, `scripts/load.sh` | `docs/evidence/load.md` | ready |
+
+## Back-End: minimum
+
+Plan: `docs/plan.md`, phase B. Rows are added as the steps are done.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| ORM | Drizzle ORM (`drizzle-orm/node-postgres`): tables in `services/*/src/repositories/schema.ts` mirror the SQL migrations (decision D2) | `tests/cross-service/src/drizzle-schema.itest.ts` compares every table and view with the database | ready |
+| Layers (routes -> use cases -> repositories) | `http/` or `app.ts` routes, `usecases/` (or `calculation/`, `import/`), `repositories/` per service; all SQL in `repositories/` | ESLint: `drizzle-orm`, `pg` and `pg-copy-streams` may be imported only in `repositories/` (`eslint.config.js`) | ready |

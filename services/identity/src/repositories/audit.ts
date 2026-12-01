@@ -1,28 +1,19 @@
 // Security audit trail (identity.audit_log, append-only for this service's role). Account changes
 // are recorded by the users_audit trigger; sign-in events are recorded here.
-import { sql, type Kysely } from 'kysely';
-import type { AuditCode, IdentityDb } from './schema.ts';
-
-type Db = Kysely<IdentityDb>;
+import type { Database } from '@heatmap/common';
+import { and, count, eq, gt, min, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
+import { auditEventTypes, auditLog, type AuditCode } from './schema.ts';
 
 export async function recordAudit(
-  db: Db,
+  db: Database,
   event: { code: AuditCode; userId: string | null; ip: string | null },
 ): Promise<void> {
-  await db
-    .insertInto('identity.audit_log')
-    .columns(['user_id', 'event_type_id', 'ip'])
-    .expression((eb) =>
-      eb
-        .selectFrom('identity.audit_event_types')
-        .select([
-          sql<string | null>`${event.userId}::uuid`.as('user_id'),
-          'event_type_id',
-          sql<string | null>`${event.ip}::inet`.as('ip'),
-        ])
-        .where('code', '=', event.code),
-    )
-    .execute();
+  const eventType = db
+    .select({ id: auditEventTypes.eventTypeId })
+    .from(auditEventTypes)
+    .where(eq(auditEventTypes.code, event.code));
+  await db.insert(auditLog).values({ userId: event.userId, eventTypeId: sql`(${eventType})`, ip: event.ip });
 }
 
 /**
@@ -30,24 +21,28 @@ export async function recordAudit(
  * last successful sign-in, and the time of the oldest of them.
  */
 export async function recentFailures(
-  db: Db,
+  db: Database,
   userId: string,
   windowS: number,
 ): Promise<{ count: number; oldest: Date | null }> {
-  const row = await db
-    .selectFrom('identity.audit_log as a')
-    .innerJoin('identity.audit_event_types as t', 't.event_type_id', 'a.event_type_id')
-    .select([sql<number>`count(*)`.as('count'), sql<Date | null>`min(a.occurred_at)`.as('oldest')])
-    .where('a.user_id', '=', userId)
-    .where('t.code', '=', 'login_failed')
-    .where('a.occurred_at', '>', sql<Date>`now() - make_interval(secs => ${windowS})`)
+  const succeeded = alias(auditLog, 's');
+  const succeededType = alias(auditEventTypes, 'st');
+  const lastSuccess = db
+    .select({ at: sql`coalesce(max(${succeeded.occurredAt}), '-infinity')` })
+    .from(succeeded)
+    .innerJoin(succeededType, eq(succeededType.eventTypeId, succeeded.eventTypeId))
+    .where(and(eq(succeeded.userId, userId), eq(succeededType.code, 'login_succeeded')));
+  const [row] = await db
+    .select({ count: count(), oldest: min(auditLog.occurredAt) })
+    .from(auditLog)
+    .innerJoin(auditEventTypes, eq(auditEventTypes.eventTypeId, auditLog.eventTypeId))
     .where(
-      'a.occurred_at',
-      '>',
-      sql<Date>`coalesce((SELECT max(s.occurred_at) FROM identity.audit_log s
-                           JOIN identity.audit_event_types st ON st.event_type_id = s.event_type_id
-                          WHERE s.user_id = ${userId}::uuid AND st.code = 'login_succeeded'), '-infinity')`,
-    )
-    .executeTakeFirstOrThrow();
-  return { count: Number(row.count), oldest: row.oldest };
+      and(
+        eq(auditLog.userId, userId),
+        eq(auditEventTypes.code, 'login_failed'),
+        gt(auditLog.occurredAt, sql`now() - make_interval(secs => ${windowS})`),
+        gt(auditLog.occurredAt, sql`(${lastSuccess})`),
+      ),
+    );
+  return { count: row?.count ?? 0, oldest: row?.oldest ?? null };
 }

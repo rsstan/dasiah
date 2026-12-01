@@ -70,6 +70,24 @@ export default tseslint.config(
     },
   },
   {
+    // Service layers: all SQL lives in repositories/ (docs/02-architecture.md#decisions, D2).
+    files: ['services/*/src/**/*.ts', 'templates/service/src/**/*.ts'],
+    ignores: ['**/repositories/**', '**/*.test.ts', '**/*.itest.ts', '**/test-support/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['drizzle-orm', 'drizzle-orm/*', 'pg', 'pg-copy-streams'],
+              message: 'Database access belongs in repositories/: call a repository function instead.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     files: ['**/*.config.{js,ts}', 'eslint.config.js'],
     rules: { 'no-restricted-syntax': 'off' },
   },

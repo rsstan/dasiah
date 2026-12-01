@@ -1,13 +1,12 @@
 // Everything handlers and use cases need; created once in app.ts.
-import type { Kysely, Logger, OutboxPublisher } from '@heatmap/common';
+import type { Database, Logger, OutboxPublisher } from '@heatmap/common';
 import type { Config } from './config.ts';
 import type { TokenIssuer } from './domain/tokens.ts';
-import type { IdentityDb } from './repositories/schema.ts';
 
 export interface AppContext {
   readonly config: Config;
   readonly logger: Logger;
-  readonly db: Kysely<IdentityDb>;
+  readonly db: Database;
   readonly tokens: TokenIssuer;
   readonly outbox: OutboxPublisher;
 }

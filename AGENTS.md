@@ -49,7 +49,7 @@ fixed list of grading requirements (`docs/07-requirements-matrix.md`).
 
 ## Stack
 
-TypeScript (strict), Node.js LTS, pnpm workspaces, Fastify, Kysely + `pg`, node-pg-migrate with
+TypeScript (strict), Node.js LTS, pnpm workspaces, Fastify, Drizzle ORM + `pg`, node-pg-migrate with
 plain SQL files, PostgreSQL 16 + PostGIS, RabbitMQ, Redis (gateway rate limits), OSRM,
 OpenTelemetry + Jaeger, pino, Vitest, Testcontainers, React + Vite + MapLibre GL JS, Docker
 Compose, GitHub Actions. Use the current stable release of each tool and check its documentation

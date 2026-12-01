@@ -4,7 +4,7 @@
 import {
   assertServiceRole,
   Broker,
-  createKysely,
+  createDatabase,
   createPool,
   createServer,
   EventConsumer,
@@ -18,7 +18,6 @@ import { OsrmClient } from './car/osrm.ts';
 import type { Config } from './config.ts';
 import type { AppContext } from './context.ts';
 import { registerRoutes } from './http/routes.ts';
-import type { AccessibilityDb } from './repositories/schema.ts';
 import { TimetableLoader } from './timetables/loader.ts';
 import { TimetableStore } from './timetables/store.ts';
 import { TransitClient } from './timetables/transit-client.ts';
@@ -71,12 +70,13 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
   broker.attach(consumer);
 
   // Timetables first, then messages: an activation arriving now is applied after the start-up load.
-  await loader.loadAll(config.CITIES, () => pool.connect());
-  const stopRetry = loader.retryMissing(config.CITIES, () => pool.connect(), config.TIMETABLE_RETRY_MS);
+  const db = createDatabase(pool);
+  await loader.loadAll(config.CITIES, db);
+  const stopRetry = loader.retryMissing(config.CITIES, db, config.TIMETABLE_RETRY_MS);
   await broker.start();
   outbox.start();
 
-  const ctx: AppContext = { config, logger, pool, db: createKysely<AccessibilityDb>(pool), outbox, timetables };
+  const ctx: AppContext = { config, logger, db, outbox, timetables };
 
   const osrmUrls: Record<string, string | undefined> = { waw: config.OSRM_URL_WAW, vno: config.OSRM_URL_VNO };
   const osrm = new Map<string, OsrmClient>();

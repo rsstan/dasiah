@@ -4,7 +4,7 @@
 import {
   assertServiceRole,
   Broker,
-  createKysely,
+  createDatabase,
   createPool,
   createServer,
   OutboxPublisher,
@@ -16,7 +16,6 @@ import type { Config } from './config.ts';
 import type { AppContext } from './context.ts';
 import { registerRoutes } from './http/routes.ts';
 import { Importer } from './import/importer.ts';
-import type { TransitDb } from './repositories/schema.ts';
 import { FsStorage } from './storage.ts';
 import { ArtifactStore } from './timetable/artifacts.ts';
 
@@ -54,7 +53,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     config,
     logger,
     pool,
-    db: createKysely<TransitDb>(pool),
+    db: createDatabase(pool),
     outbox,
     storage: new FsStorage(config.STORAGE_PATH),
   };
@@ -67,7 +66,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     statementTimeoutMs: config.IMPORT_STATEMENT_TIMEOUT_MS,
     connectTimeoutMs: 120_000,
   });
-  const importer = new Importer({ ...ctx, pool: importPool, db: createKysely<TransitDb>(importPool) });
+  const importer = new Importer({ ...ctx, pool: importPool, db: createDatabase(importPool) });
   const interrupted = await importer.failInterrupted();
   if (interrupted > 0) {
     logger.warn({ feed_versions: interrupted }, 'imports interrupted by a restart marked failed');

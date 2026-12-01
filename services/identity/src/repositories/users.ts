@@ -1,6 +1,7 @@
-// Accounts (identity.users). SQL on schema identity only.
-import { sql, type Kysely } from 'kysely';
-import type { IdentityDb } from './schema.ts';
+// Accounts (identity.users). Queries on schema identity only.
+import type { Database } from '@heatmap/common';
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { roles, users } from './schema.ts';
 
 export interface UserRecord {
   readonly userId: string;
@@ -13,73 +14,74 @@ export interface UserRecord {
   readonly deletedAt: Date | null;
 }
 
-type Db = Kysely<IdentityDb>;
-
-function selectUsers(db: Db) {
+function selectUsers(db: Database) {
   return db
-    .selectFrom('identity.users as u')
-    .innerJoin('identity.roles as r', 'r.role_id', 'u.role_id')
-    .select([
-      'u.user_id as userId',
-      sql<string>`u.email::text`.as('email'),
-      'u.password_hash as passwordHash',
-      'u.display_name as displayName',
-      sql<'user' | 'admin'>`r.code`.as('role'),
-      'u.locale as locale',
-      'u.created_at as createdAt',
-      'u.deleted_at as deletedAt',
-    ]);
+    .select({
+      userId: users.userId,
+      email: users.email,
+      passwordHash: users.passwordHash,
+      displayName: users.displayName,
+      role: sql<'user' | 'admin'>`${roles.code}`,
+      locale: users.locale,
+      createdAt: users.createdAt,
+      deletedAt: users.deletedAt,
+    })
+    .from(users)
+    .innerJoin(roles, eq(roles.roleId, users.roleId));
 }
 
 /** Case-insensitive (citext); deleted accounts are not returned. */
-export async function findActiveUserByEmail(db: Db, email: string): Promise<UserRecord | undefined> {
-  return selectUsers(db).where('u.email', '=', email).where('u.deleted_at', 'is', null).executeTakeFirst();
+export async function findActiveUserByEmail(db: Database, email: string): Promise<UserRecord | undefined> {
+  const [user] = await selectUsers(db).where(and(eq(users.email, email), isNull(users.deletedAt)));
+  return user;
 }
 
-export async function findUserById(db: Db, userId: string): Promise<UserRecord | undefined> {
-  return selectUsers(db).where('u.user_id', '=', userId).executeTakeFirst();
+export async function findUserById(db: Database, userId: string): Promise<UserRecord | undefined> {
+  const [user] = await selectUsers(db).where(eq(users.userId, userId));
+  return user;
 }
 
 export async function insertUser(
-  db: Db,
+  db: Database,
   user: { email: string; passwordHash: string; displayName: string | null; locale: string | undefined },
 ): Promise<string> {
-  const row = await db
-    .insertInto('identity.users')
+  const [row] = await db
+    .insert(users)
     .values({
       email: user.email,
-      password_hash: user.passwordHash,
-      display_name: user.displayName,
+      passwordHash: user.passwordHash,
+      displayName: user.displayName,
       ...(user.locale === undefined ? {} : { locale: user.locale }),
     })
-    .returning('user_id')
-    .executeTakeFirstOrThrow();
-  return row.user_id;
+    .returning({ userId: users.userId });
+  if (row === undefined) {
+    throw new Error('the new user was not returned');
+  }
+  return row.userId;
 }
 
 /** Returns false when the account does not exist or is deleted. */
 export async function updateProfile(
-  db: Db,
+  db: Database,
   userId: string,
   changes: { displayName?: string | null; locale?: string },
 ): Promise<boolean> {
-  const result = await db
-    .updateTable('identity.users')
+  const updated = await db
+    .update(users)
     .set({
-      ...(changes.displayName === undefined ? {} : { display_name: changes.displayName }),
+      ...(changes.displayName === undefined ? {} : { displayName: changes.displayName }),
       ...(changes.locale === undefined ? {} : { locale: changes.locale }),
     })
-    .where('user_id', '=', userId)
-    .where('deleted_at', 'is', null)
-    .executeTakeFirst();
-  return result.numUpdatedRows > 0n;
+    .where(and(eq(users.userId, userId), isNull(users.deletedAt)))
+    .returning({ userId: users.userId });
+  return updated.length > 0;
 }
 
-export async function updatePasswordHash(db: Db, userId: string, passwordHash: string): Promise<void> {
-  await db.updateTable('identity.users').set({ password_hash: passwordHash }).where('user_id', '=', userId).execute();
+export async function updatePasswordHash(db: Database, userId: string, passwordHash: string): Promise<void> {
+  await db.update(users).set({ passwordHash }).where(eq(users.userId, userId));
 }
 
 /** identity.anonymize_user: scrubs personal data, ends sessions, writes identity.user.deleted.v1 to the outbox. */
-export async function anonymizeUser(db: Db, userId: string): Promise<void> {
-  await sql`CALL identity.anonymize_user(${userId}::uuid)`.execute(db);
+export async function anonymizeUser(db: Database, userId: string): Promise<void> {
+  await db.execute(sql`CALL identity.anonymize_user(${userId}::uuid)`);
 }

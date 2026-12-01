@@ -223,7 +223,7 @@ there is budget: RDS for PostgreSQL, ECS Fargate per service.
 | # | Decision | Reason | Alternative kept in mind |
 | --- | --- | --- | --- |
 | D1 | One PostgreSQL instance, schema + role per service | Real isolation (privileges) at the cost of one container; separate instances add cost without adding evidence | Database per service if a service needs different tuning |
-| D2 | SQL-first migrations (node-pg-migrate, `.sql` files) and Kysely instead of an ORM-managed schema | Roles, triggers, procedures, PostGIS types and masked views must be written in SQL anyway; one source of truth | Prisma with `db pull` for the client only |
+| D2 | SQL-first migrations (node-pg-migrate, `.sql` files); queries through Drizzle ORM (changed from Kysely on 2026-12-01), whose table definitions in `repositories/schema.ts` mirror the migrations and are checked against the database by a test; all SQL in `repositories/` | Roles, triggers, procedures, PostGIS types and masked views must be written in SQL anyway, so the migrations stay the one source of the schema; the ORM gives typed queries, and Drizzle does not need to own the schema to do so. Heavy statements (GTFS promotion, artifacts) remain SQL called from the repositories | Prisma with `db pull` for the client only |
 | D3 | Fastify | Schema validation, pino logging and request ids are built in; close to Express in style | Express 5 |
 | D4 | RabbitMQ | Topic routing, dead-lettering and per-message acknowledgements fit low-volume business events; AsyncAPI has AMQP bindings | NATS JetStream |
 | D5 | RAPTOR implemented in TypeScript, timetable in typed arrays | One language across the project; city-size timetables fit in memory | Rust/Go worker if p95 target is missed |

@@ -1,7 +1,14 @@
 // Registration, sign-in, refresh-token rotation, sign-out.
+import type { Database } from '@heatmap/common';
 import { randomBytes } from 'node:crypto';
-import type { Kysely } from 'kysely';
-import { ConflictError, TooManyRequestsError, transaction, UnauthorizedError, ValidationError } from '@heatmap/common';
+import {
+  ConflictError,
+  databaseError,
+  TooManyRequestsError,
+  transaction,
+  UnauthorizedError,
+  ValidationError,
+} from '@heatmap/common';
 import type { AppContext, ClientInfo } from '../context.ts';
 import { hashPassword, verifyPassword } from '../domain/password.ts';
 import { hashRefreshToken } from '../domain/tokens.ts';
@@ -14,18 +21,12 @@ import {
   revokeRefreshToken,
   type StoredRefreshToken,
 } from '../repositories/refresh-tokens.ts';
-import type { IdentityDb } from '../repositories/schema.ts';
 import { findActiveUserByEmail, findUserById, insertUser } from '../repositories/users.ts';
 import { toProfile, type Profile } from './profile.ts';
 import { startSession, type IssuedTokens } from './sessions.ts';
 
 const INVALID_CREDENTIALS = { type: '/problems/invalid-credentials' };
 const INVALID_REFRESH = { type: '/problems/invalid-refresh-token' };
-
-interface PgError {
-  code?: string;
-  constraint?: string;
-}
 
 /** A hash to verify against when the email is unknown, so the response time does not reveal it. */
 let dummyHash: Promise<string> | undefined;
@@ -45,11 +46,11 @@ export async function register(
       locale: input.locale,
     });
   } catch (error) {
-    const pgError = error as PgError;
-    if (pgError.code === '23505' && pgError.constraint === 'users_email_uq') {
+    const pgError = databaseError(error);
+    if (pgError?.code === '23505' && pgError.constraint === 'users_email_uq') {
       throw new ConflictError('An account with this email already exists.', { type: '/problems/email-taken' });
     }
-    if (pgError.code === '23514') {
+    if (pgError?.code === '23514') {
       throw new ValidationError('The account data is not acceptable.');
     }
     throw error;
@@ -172,7 +173,7 @@ export async function refresh(ctx: AppContext, token: string | undefined, client
 /** New pair for a just-rotated token whose successor was never used; undefined otherwise. */
 async function withinGrace(
   ctx: AppContext,
-  trx: Kysely<IdentityDb>,
+  trx: Database,
   stored: StoredRefreshToken,
   client: ClientInfo,
 ): Promise<IssuedTokens | undefined> {
