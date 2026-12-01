@@ -7,6 +7,7 @@
 // If any chunk fails the whole result fails: a partial car map is never used.
 import { HttpClient, ServiceUnavailableError, withSpan, type Logger } from '@heatmap/common';
 import { encodePolyline } from './polyline.ts';
+import { PROBLEM } from '../problems.ts';
 
 export interface OsrmOptions {
   readonly chunkSize?: number;
@@ -117,7 +118,7 @@ export class OsrmClient {
         `OSRM ${this.city} answered ${res.status} ${res.body?.code ?? ''} ${res.body?.message ?? ''}`.trim(),
         15,
         {
-          type: '/problems/car-routing-unavailable',
+          type: PROBLEM.carRoutingUnavailable,
         },
       );
     }

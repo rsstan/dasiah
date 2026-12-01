@@ -165,7 +165,7 @@ RabbitMQ, tracing (Jaeger). Open points below; minimum first.
 
 - [x] B.1 Data access with Drizzle ORM (decision 2026-12-01): table definitions in each service mirror the SQL migrations, which stay the source of the schema; every query in `repositories/`, through Drizzle (procedures and PostGIS functions called from there); Kysely removed. Decision D2 updated.
       Done when: no SQL outside `repositories/`; a test fails when a Drizzle table differs from the database; all suites green.
-- [ ] B.2 Code quality: role names and other repeated literals as constants; city time zones from the city data instead of a table in code; shared start-up code of the five `main.ts`; SOLID with examples from the code.
+- [x] B.2 Code quality: role names and other repeated literals as constants; city time zones from the city data instead of a table in code; shared start-up code of the five `main.ts`; SOLID with examples from the code.
       Done when: no `'admin'` literal outside one module; `specs/backend.md#solid` points to the code.
 - [ ] B.3 Dependencies: `pnpm audit` without critical or high findings (overrides or upgrades for cross-spawn, glob, minimatch, qs); audit in CI.
       Done when: `pnpm audit --audit-level=high` passes in CI.

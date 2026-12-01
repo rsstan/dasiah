@@ -130,6 +130,7 @@ export class ArtifactStore {
     return pack({
       feedVersionId,
       cityCode: first.city_code,
+      timezone: first.timezone,
       resolution: first.resolution,
       cells: rows.map((r) => ({
         h3: r.h3,

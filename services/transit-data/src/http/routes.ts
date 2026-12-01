@@ -9,7 +9,7 @@ import {
   type FastifyReply,
   type FastifyRequest,
 } from '@heatmap/common';
-import { openApiDocuments } from '@heatmap/contracts';
+import { isAdmin, openApiDocuments } from '@heatmap/contracts';
 import type { AppContext } from '../context.ts';
 import type { Importer } from '../import/importer.ts';
 import { findCity, findCoverage, listEnabledCities, type CityRow } from '../repositories/cities.ts';
@@ -44,7 +44,7 @@ function toCity(city: CityRow) {
 
 /** Admin routes are guarded by the gateway too; this check keeps a direct call from working. */
 function requireAdmin(): void {
-  if (currentContext()?.userRole !== 'admin') {
+  if (!isAdmin(currentContext()?.userRole)) {
     throw new ForbiddenError('Administrators only.', { type: '/problems/admin-only' });
   }
 }

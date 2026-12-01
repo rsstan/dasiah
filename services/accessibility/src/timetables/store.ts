@@ -23,6 +23,8 @@ export interface HexCells {
 
 export interface Snapshot {
   readonly cityCode: string;
+  /** IANA time zone of the city (from transit-data, cities.timezone). */
+  readonly timezone: string;
   readonly feedVersionId: number;
   readonly validFrom: string;
   readonly validTo: string;
@@ -82,6 +84,7 @@ export class TimetableStore {
     accessStart[count] = at;
     const snapshot: Snapshot = {
       cityCode: feed.cityCode,
+      timezone: access.timezone,
       feedVersionId: feed.feedVersionId,
       validFrom: feed.validFrom,
       validTo: feed.validTo,

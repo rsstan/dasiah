@@ -8,7 +8,7 @@ import {
   type FastifyInstance,
   type FastifyRequest,
 } from '@heatmap/common';
-import { routes, type Route, type ServiceName } from '@heatmap/contracts';
+import { isAdmin, ROLE, routes, type Route, type ServiceName } from '@heatmap/contracts';
 import type { Authenticator, Caller } from './auth.ts';
 import type { RateLimiter } from './rate-limit.ts';
 import type { Upstream } from './upstream.ts';
@@ -104,7 +104,7 @@ export function registerProxyRoutes(app: FastifyInstance, { authenticator, limit
           reply.header('www-authenticate', 'Bearer');
           throw new UnauthorizedError('Sign in to use this endpoint.', { type: '/problems/authentication-required' });
         }
-        if (route.access === 'admin' && caller?.role !== 'admin') {
+        if (route.access === ROLE.admin && !isAdmin(caller?.role)) {
           throw new ForbiddenError('Administrators only.', { type: '/problems/admin-only' });
         }
         if (caller !== undefined) {

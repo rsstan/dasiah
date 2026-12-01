@@ -394,6 +394,11 @@ export interface components {
         HexAccess: {
             feedVersionId: components["schemas"]["FeedVersionId"];
             cityCode: components["schemas"]["CityCode"];
+            /**
+             * @description IANA time zone of the city; the default date of a calculation is today there.
+             * @example Europe/Warsaw
+             */
+            timezone: string;
             resolution: number;
             cells: {
                 h3: components["schemas"]["H3Cell"];

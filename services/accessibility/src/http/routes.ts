@@ -6,6 +6,7 @@ import type { CalculationService } from '../calculation/calculations.ts';
 import type { CalculationInput } from '../calculation/request.ts';
 import type { AppContext } from '../context.ts';
 import { findLegend, findResults } from '../repositories/results.ts';
+import { PROBLEM } from '../problems.ts';
 
 const contract = (method: string, path: string) => routeSchema(openApiDocuments.accessibility, method, path);
 
@@ -61,7 +62,7 @@ export async function registerRoutes(
     const { id } = req.params as { id: string };
     const calculation = await calculations.get(id);
     if (calculation.status !== 'done') {
-      throw new ConflictError(`The calculation is ${calculation.status}.`, { type: '/problems/calculation-not-done' });
+      throw new ConflictError(`The calculation is ${calculation.status}.`, { type: PROBLEM.calculationNotDone });
     }
     const rows = await findResults(ctx.db, id);
     const snapshot = ctx.timetables.current(calculation.cityCode);

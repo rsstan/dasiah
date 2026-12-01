@@ -3095,6 +3095,7 @@
                   "required": [
                     "feedVersionId",
                     "cityCode",
+                    "timezone",
                     "resolution",
                     "cells"
                   ],
@@ -3110,6 +3111,13 @@
                       "examples": [
                         "waw",
                         "vno"
+                      ]
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "description": "IANA time zone of the city; the default date of a calculation is today there.",
+                      "examples": [
+                        "Europe/Warsaw"
                       ]
                     },
                     "resolution": {
@@ -4024,6 +4032,7 @@
         "required": [
           "feedVersionId",
           "cityCode",
+          "timezone",
           "resolution",
           "cells"
         ],
@@ -4039,6 +4048,13 @@
             "examples": [
               "waw",
               "vno"
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone of the city; the default date of a calculation is today there.",
+            "examples": [
+              "Europe/Warsaw"
             ]
           },
           "resolution": {

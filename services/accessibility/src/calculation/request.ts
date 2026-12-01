@@ -3,12 +3,11 @@
 import { UnprocessableError } from '@heatmap/common';
 import { cellToLatLng, latLngToCell } from 'h3-js';
 import type { Snapshot } from '../timetables/store.ts';
+import { PROBLEM } from '../problems.ts';
 
 export const ORIGIN_RESOLUTION = 10;
 export const DEFAULT_TIME = '08:00';
 export const WINDOW_STEP_S = 300;
-
-const TIMEZONES: Record<string, string> = { waw: 'Europe/Warsaw', vno: 'Europe/Vilnius' };
 
 export interface CalculationInput {
   readonly cityCode: string;
@@ -29,9 +28,9 @@ export interface NormalisedRequest {
   readonly windowS: number;
 }
 
-/** Local date in the city's time zone, YYYY-MM-DD. */
-export function localDate(cityCode: string, now: Date): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: TIMEZONES[cityCode] ?? 'UTC' }).format(now);
+/** Local date in a time zone (the city's, from its data), YYYY-MM-DD. */
+export function localDate(timeZone: string, now: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(now);
 }
 
 const addDays = (date: string, days: number): string => {
@@ -51,7 +50,7 @@ export function defaultDate(snapshot: Snapshot, today: string): string {
     date = addDays(date, 1);
   }
   throw new UnprocessableError('The timetable has no working day left in its validity.', {
-    type: '/problems/date-outside-feed',
+    type: PROBLEM.dateOutsideFeed,
   });
 }
 
@@ -59,15 +58,15 @@ export function normalise(input: CalculationInput, snapshot: Snapshot, now: Date
   const cityCell = latLngToCell(input.origin.lat, input.origin.lon, snapshot.cells.resolution);
   if (!snapshot.cellIndex.has(cityCell)) {
     throw new UnprocessableError(`The origin is outside ${snapshot.cityCode}.`, {
-      type: '/problems/origin-outside-city',
+      type: PROBLEM.originOutsideCity,
     });
   }
-  const date = input.date ?? defaultDate(snapshot, localDate(snapshot.cityCode, now));
+  const date = input.date ?? defaultDate(snapshot, localDate(snapshot.timezone, now));
   if (date < snapshot.validFrom || date > snapshot.validTo) {
     throw new UnprocessableError(
       `${date} is outside the timetable validity (${snapshot.validFrom} to ${snapshot.validTo}).`,
       {
-        type: '/problems/date-outside-feed',
+        type: PROBLEM.dateOutsideFeed,
       },
     );
   }

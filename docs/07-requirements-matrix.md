@@ -109,3 +109,4 @@ Plan: `docs/plan.md`, phase B. Rows are added as the steps are done.
 | --- | --- | --- | --- |
 | ORM | Drizzle ORM (`drizzle-orm/node-postgres`): tables in `services/*/src/repositories/schema.ts` mirror the SQL migrations (decision D2) | `tests/cross-service/src/drizzle-schema.itest.ts` compares every table and view with the database | ready |
 | Layers (routes -> use cases -> repositories) | `http/` or `app.ts` routes, `usecases/` (or `calculation/`, `import/`), `repositories/` per service; all SQL in `repositories/` | ESLint: `drizzle-orm`, `pg` and `pg-copy-streams` may be imported only in `repositories/` (`eslint.config.js`) | ready |
+| SOLID, clean code (no repeated literals, shared start-up) | `specs/backend.md#solid`; `packages/contracts/src/roles.ts`, `services/accessibility/src/problems.ts`, `packages/common/src/main.ts` (`startService`) | Document with links to the code; `main.test.ts` | ready |

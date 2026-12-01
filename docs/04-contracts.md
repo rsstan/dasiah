@@ -93,7 +93,7 @@ Responses:
 | GET `/.well-known/jwks.json` | identity | gateway | Public keys for token verification |
 | GET `/internal/cities/{code}/active-feed` | transit-data | accessibility | `{feedVersionId, validFrom, validTo}`; used at start-up |
 | GET `/internal/feed-versions/{id}/timetable?date=YYYY-MM-DD` | transit-data | accessibility | Timetable artifact for one service date (format in `05-algorithms.md`), gzip, `ETag` |
-| GET `/internal/feed-versions/{id}/hex-access` | transit-data | accessibility | Cells of the city with centroid and access stops `[stopId, walkS]`, `ETag` |
+| GET `/internal/feed-versions/{id}/hex-access` | transit-data | accessibility | Cells of the city with centroid and access stops `[stopId, walkS]`, the city's time zone, `ETag` |
 
 ## Events
 

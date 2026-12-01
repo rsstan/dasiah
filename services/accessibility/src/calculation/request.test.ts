@@ -11,6 +11,7 @@ const CELL = latLngToCell(ORIGIN.lat, ORIGIN.lon, 9);
 function snapshot(validFrom = '2026-11-01', validTo = '2027-03-31', cityCode = 'waw'): Snapshot {
   return {
     cityCode,
+    timezone: 'Europe/Warsaw',
     feedVersionId: 1,
     validFrom,
     validTo,
@@ -41,14 +42,14 @@ const problemOf = (run: () => unknown): string => {
 
 describe('local date of a city', () => {
   it('changes at local midnight, in winter and in summer time', () => {
-    expect(localDate('waw', new Date('2026-12-01T22:59:59Z'))).toBe('2026-12-01'); // 23:59 CET
-    expect(localDate('waw', new Date('2026-12-01T23:00:00Z'))).toBe('2026-12-02');
-    expect(localDate('vno', new Date('2026-12-01T22:00:00Z'))).toBe('2026-12-02'); // EET
-    expect(localDate('waw', new Date('2026-07-01T22:00:00Z'))).toBe('2026-07-02'); // CEST
+    expect(localDate('Europe/Warsaw', new Date('2026-12-01T22:59:59Z'))).toBe('2026-12-01'); // 23:59 CET
+    expect(localDate('Europe/Warsaw', new Date('2026-12-01T23:00:00Z'))).toBe('2026-12-02');
+    expect(localDate('Europe/Vilnius', new Date('2026-12-01T22:00:00Z'))).toBe('2026-12-02'); // EET
+    expect(localDate('Europe/Warsaw', new Date('2026-07-01T22:00:00Z'))).toBe('2026-07-02'); // CEST
   });
 
-  it('falls back to UTC for a city without a known zone', () => {
-    expect(localDate('xxx', new Date('2026-12-01T23:30:00Z'))).toBe('2026-12-01');
+  it('uses the zone of the snapshot, which comes from the city data', () => {
+    expect(localDate('UTC', new Date('2026-12-01T23:30:00Z'))).toBe('2026-12-01');
   });
 });
 

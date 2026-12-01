@@ -2,13 +2,14 @@
 import type { Database } from '@heatmap/common';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { roles, users } from './schema.ts';
+import type { Role } from '@heatmap/contracts';
 
 export interface UserRecord {
   readonly userId: string;
   readonly email: string;
   readonly passwordHash: string;
   readonly displayName: string | null;
-  readonly role: 'user' | 'admin';
+  readonly role: Role;
   readonly locale: string;
   readonly createdAt: Date;
   readonly deletedAt: Date | null;
@@ -21,7 +22,7 @@ function selectUsers(db: Database) {
       email: users.email,
       passwordHash: users.passwordHash,
       displayName: users.displayName,
-      role: sql<'user' | 'admin'>`${roles.code}`,
+      role: sql<Role>`${roles.code}`,
       locale: users.locale,
       createdAt: users.createdAt,
       deletedAt: users.deletedAt,

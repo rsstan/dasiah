@@ -1,6 +1,7 @@
 // Access tokens (JWT, EdDSA/Ed25519) and refresh tokens (opaque random strings stored as SHA-256).
 import { createHash, createPrivateKey, createPublicKey, randomBytes, randomUUID, type KeyObject } from 'node:crypto';
 import { exportJWK, SignJWT } from 'jose';
+import type { Role } from '@heatmap/contracts';
 
 export interface TokenSettings {
   readonly privateKeyPem: string;
@@ -12,7 +13,7 @@ export interface TokenSettings {
 
 export interface AccessClaims {
   readonly userId: string;
-  readonly role: 'user' | 'admin';
+  readonly role: Role;
 }
 
 export interface Jwk {

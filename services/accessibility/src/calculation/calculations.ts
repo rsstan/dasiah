@@ -25,6 +25,7 @@ import {
 import { raptor } from '../raptor/raptor.ts';
 import { cellTimes, medianTimes } from './cells.ts';
 import { departures, normalise, type CalculationInput, type NormalisedRequest } from './request.ts';
+import { PROBLEM } from '../problems.ts';
 
 export interface CalculationView {
   calculationId: string;
@@ -96,12 +97,12 @@ export class CalculationService {
 
   async request(input: CalculationInput, userId: string | undefined, now = new Date()): Promise<CalculationOutcome> {
     if (!this.ctx.config.CITIES.includes(input.cityCode)) {
-      throw new NotFoundError(`Unknown city ${input.cityCode}.`, { type: '/problems/unknown-city' });
+      throw new NotFoundError(`Unknown city ${input.cityCode}.`, { type: PROBLEM.unknownCity });
     }
     const snapshot = this.ctx.timetables.current(input.cityCode);
     if (snapshot === undefined) {
       throw new ServiceUnavailableError(`No timetable of ${input.cityCode} is loaded yet.`, 30, {
-        type: '/problems/no-timetable',
+        type: PROBLEM.noTimetable,
       });
     }
     const req = normalise(input, snapshot, now);
@@ -165,7 +166,7 @@ export class CalculationService {
         .catch((error: unknown) => {
           if (error instanceof BulkheadRejectedError) {
             throw new ServiceUnavailableError('Too many maps are being computed right now.', 5, {
-              type: '/problems/calculations-busy',
+              type: PROBLEM.calculationsBusy,
             });
           }
           throw error;
@@ -202,12 +203,12 @@ export class CalculationService {
   private async run(req: NormalisedRequest) {
     const snapshot = this.ctx.timetables.current(req.cityCode);
     if (snapshot === undefined) {
-      throw new ServiceUnavailableError('The timetable was unloaded.', 30, { type: '/problems/no-timetable' });
+      throw new ServiceUnavailableError('The timetable was unloaded.', 30, { type: PROBLEM.noTimetable });
     }
     const osrm = this.osrm.get(req.cityCode);
     if (osrm === undefined) {
       throw new ServiceUnavailableError(`Car routing for ${req.cityCode} is not configured.`, 60, {
-        type: '/problems/car-routing-unavailable',
+        type: PROBLEM.carRoutingUnavailable,
       });
     }
     const cells = snapshot.cells;
@@ -218,7 +219,7 @@ export class CalculationService {
         `Car routing for ${req.cityCode} is unavailable.`,
         retry ?? 15,
         {
-          type: '/problems/car-routing-unavailable',
+          type: PROBLEM.carRoutingUnavailable,
         },
         { cause: error },
       );
@@ -228,7 +229,7 @@ export class CalculationService {
       throw new ServiceUnavailableError(
         'The timetable of this date cannot be loaded.',
         30,
-        { type: '/problems/no-timetable' },
+        { type: PROBLEM.noTimetable },
         { cause: error },
       );
     });
@@ -278,11 +279,11 @@ export class CalculationService {
 
 function errorCodeOf(error: ServiceUnavailableError): string {
   switch (error.type) {
-    case '/problems/car-routing-unavailable':
+    case PROBLEM.carRoutingUnavailable:
       return 'osrm_unavailable';
-    case '/problems/no-timetable':
+    case PROBLEM.noTimetable:
       return 'timetable_unavailable';
-    case '/problems/calculations-busy':
+    case PROBLEM.calculationsBusy:
       return 'busy';
     default:
       return 'upstream_unavailable';

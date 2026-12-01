@@ -12,6 +12,7 @@ import placesDoc from './generated/places.openapi.json' with { type: 'json' };
 import routesJson from './generated/routes.json' with { type: 'json' };
 import transitDataDoc from './generated/transit-data.openapi.json' with { type: 'json' };
 import type { HeatmapEvent } from './generated/events.ts';
+import type { Role } from './roles.ts';
 
 export type * as AccessibilityApi from './generated/accessibility.ts';
 export type * as GatewayApi from './generated/gateway.ts';
@@ -19,6 +20,8 @@ export type * as IdentityApi from './generated/identity.ts';
 export type * as PlacesApi from './generated/places.ts';
 export type * as TransitDataApi from './generated/transit-data.ts';
 export type * from './generated/events.ts';
+// Also importable alone as '@heatmap/contracts/roles' (no validator), e.g. by the web client.
+export * from './roles.ts';
 
 // ------------------------------------------------------------------ OpenAPI
 
@@ -33,7 +36,7 @@ export const openApiDocuments = {
   gateway: gatewayDoc,
 } as const;
 
-export type Access = 'public' | 'user' | 'admin';
+export type Access = 'public' | Role;
 
 export interface RateLimit {
   readonly perMinute: number;

@@ -66,6 +66,7 @@ export function findTransfers(db: Database, feedVersionId: number) {
 
 export interface HexAccessRow {
   readonly city_code: string;
+  readonly timezone: string;
   readonly resolution: number;
   readonly h3: string;
   readonly lat: number;
@@ -77,7 +78,7 @@ export interface HexAccessRow {
 /** Every cell of the feed's city with its centroid and access stops (nearest first). */
 export async function findHexAccess(db: Database, feedVersionId: number): Promise<HexAccessRow[]> {
   const result = await db.execute<Record<string, unknown>>(sql`
-    SELECT c.code AS city_code, c.h3_resolution AS resolution, h.h3_index AS h3,
+    SELECT c.code AS city_code, c.timezone, c.h3_resolution AS resolution, h.h3_index AS h3,
            round(ST_Y(h.centroid::geometry)::numeric, 6)::float8 AS lat,
            round(ST_X(h.centroid::geometry)::numeric, 6)::float8 AS lon,
            coalesce(array_agg(a.stop_id ORDER BY a.walk_s, a.stop_id) FILTER (WHERE a.stop_id IS NOT NULL), '{}') AS stops,
@@ -88,7 +89,7 @@ export async function findHexAccess(db: Database, feedVersionId: number): Promis
       JOIN transit.hex_cells h ON h.city_id = c.city_id
       LEFT JOIN transit.hex_stop_access a ON a.feed_version_id = v.feed_version_id AND a.h3_index = h.h3_index
      WHERE v.feed_version_id = ${feedVersionId}
-     GROUP BY c.code, c.h3_resolution, h.h3_index, h.centroid
+     GROUP BY c.code, c.timezone, c.h3_resolution, h.h3_index, h.centroid
      ORDER BY h.h3_index`);
   return result.rows as unknown as HexAccessRow[];
 }

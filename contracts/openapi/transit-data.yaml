@@ -551,12 +551,16 @@ components:
       additionalProperties: false
     HexAccess:
       type: object
-      required: [feedVersionId, cityCode, resolution, cells]
+      required: [feedVersionId, cityCode, timezone, resolution, cells]
       properties:
         feedVersionId:
           $ref: '#/components/schemas/FeedVersionId'
         cityCode:
           $ref: './common.yaml#/components/schemas/CityCode'
+        timezone:
+          type: string
+          description: IANA time zone of the city; the default date of a calculation is today there.
+          examples: [Europe/Warsaw]
         resolution:
           type: integer
           minimum: 7
