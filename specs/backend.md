@@ -125,6 +125,29 @@ depend on it: every service keeps its `/metrics` and writes its logs to stdout e
 
 Switching off removes exactly the containers labelled `heatmap.monitoring=true`
 ([monitoring-off.sh](../infra/compose/monitoring-off.sh)). On the server none of them publishes a
-port. Contents grow with the plan: Prometheus now; metrics of the services, the server and the
-containers with Grafana dashboards next (B.7), central logs (B.8), alerts to Telegram (B.9).
+port.
+
+**Metrics** ([metrics.ts](../packages/common/src/metrics.ts)): every service and the gateway serve
+`GET /metrics` inside the network. One shared module, so every service measures the same way:
+
+| Metric | What |
+| --- | --- |
+| `http_request_duration_seconds{method, route, status}` | requests, errors (status) and latency per route template |
+| `process_*`, `nodejs_*` | CPU, memory, event loop lag, garbage collection |
+| `cache_requests_total{cache, result}` | cache hits, misses, errors ([Caching](#caching)) |
+| `calculations_total{city, outcome}`, `calculation_duration_seconds{city}` | maps asked for and how they ended; time to compute one ([metrics.ts](../services/accessibility/src/calculation/metrics.ts)) |
+
+**Collected** by Prometheus ([prometheus.yml](../infra/monitoring/prometheus/prometheus.yml)) from
+the services, node-exporter (CPU, memory, disk, network of the server) and cAdvisor (CPU and
+memory per container). **Shown** in Grafana, two dashboards provisioned from the repository
+([build-dashboards.ts](../infra/monitoring/grafana/build-dashboards.ts) writes them):
+
+- **Services:** up, requests per second, share of 5xx, latency p95, memory, maps per minute by
+  outcome, time to compute a map, cache hit ratio, event loop lag;
+- **Server and containers:** CPU, memory and swap, disk, load, network, CPU and memory per
+  container.
+
+Grafana: https://grafana.dasiah.app (user `admin`, password from `terraform output -raw
+grafana_password`); locally http://127.0.0.1:3000. Sign-up and anonymous access are off.
+Next: central logs (B.8), alerts to Telegram (B.9).
 

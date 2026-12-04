@@ -411,6 +411,18 @@ describe('car routing per city', () => {
   });
 });
 
+describe('metrics', () => {
+  it('reports maps by outcome, their duration, the cache and the requests at /metrics', async () => {
+    const res = await service.app.inject('/metrics');
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatch(/calculations_total\{city="waw",outcome="computed"\} [1-9]/);
+    expect(res.body).toMatch(/calculations_total\{city="waw",outcome="cached"\} [1-9]/);
+    expect(res.body).toMatch(/calculation_duration_seconds_count\{city="waw"\} [1-9]/);
+    expect(res.body).toMatch(/cache_requests_total\{cache="results",result="hit"\} [1-9]/);
+    expect(res.body).toContain('http_request_duration_seconds_bucket{le="0.005",method="POST",route="/calculations"');
+  });
+});
+
 // Last: the OSRM failures open the per-city circuit breaker for the following requests.
 describe('resilience', () => {
   it('fails a calculation when OSRM is down; cached maps keep working', async () => {

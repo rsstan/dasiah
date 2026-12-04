@@ -259,6 +259,8 @@ paths:
     $ref: './common.yaml#/components/pathItems/HealthLive'
   /health/ready:
     $ref: './common.yaml#/components/pathItems/HealthReady'
+  /metrics:
+    $ref: './common.yaml#/components/pathItems/Metrics'
 
 components:
   parameters:

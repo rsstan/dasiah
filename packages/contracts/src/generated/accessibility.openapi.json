@@ -2845,6 +2845,29 @@
           }
         }
       }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "summary": "Prometheus metrics of the process",
+        "description": "Text exposition format. Inside the network only (scraped by Prometheus of the optional\nprofile `monitoring`); never routed by the gateway or the web server.\n",
+        "tags": [
+          "health"
+        ],
+        "x-access": "internal",
+        "responses": {
+          "200": {
+            "description": "Metrics in the Prometheus text format.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

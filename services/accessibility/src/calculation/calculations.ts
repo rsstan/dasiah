@@ -25,6 +25,7 @@ import { raptor } from '../raptor/raptor.ts';
 import { cellTimes, medianTimes } from './cells.ts';
 import { departures, normalise, type CalculationInput, type NormalisedRequest } from './request.ts';
 import { PROBLEM } from '../problems.ts';
+import { calculationDuration, calculationsTotal } from './metrics.ts';
 
 export interface CalculationView {
   calculationId: string;
@@ -92,7 +93,14 @@ export class CalculationService {
     return toView(row);
   }
 
+  /** A map for the question: from the cache, being computed by another request, or computed now. */
   async request(input: CalculationInput, userId: string | undefined, now = new Date()): Promise<CalculationOutcome> {
+    const outcome = await this.answer(input, userId, now);
+    calculationsTotal.inc({ city: input.cityCode, outcome: outcome.kind });
+    return outcome;
+  }
+
+  private async answer(input: CalculationInput, userId: string | undefined, now: Date): Promise<CalculationOutcome> {
     const snapshot = this.ctx.timetables.current(input.cityCode);
     // Unknown: not served here, or not in transit-data's list (once that list is known).
     if (
@@ -190,9 +198,13 @@ export class CalculationService {
         this.ctx.logger.error({ err: e }, 'could not mark the calculation failed'),
       );
       this.ctx.logger.warn({ calculation_id: id, error_code: code, err: error }, 'calculation failed');
+      calculationsTotal.inc({ city: req.cityCode, outcome: 'failed' });
       throw error;
     }
     const view = await this.get(id);
+    if (view.durationMs !== null) {
+      calculationDuration.observe({ city: req.cityCode }, view.durationMs / 1000);
+    }
     this.ctx.logger.info(
       { calculation_id: id, city: req.cityCode, cells: view.cellCount, duration_ms: view.durationMs },
       'calculation done',

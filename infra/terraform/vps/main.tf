@@ -10,6 +10,8 @@ locals {
   db_roles = ["postgres", "app_admin", "svc_identity", "svc_transit", "svc_accessibility", "svc_places", "reporting"]
   site     = var.domain == "" ? ":80" : var.domain
   origin   = var.domain == "" ? "http://${var.host}" : "https://${var.domain}"
+  # Grafana on its own name, only with a domain (it needs a certificate and an A record).
+  grafana = var.monitoring && var.domain != "" ? "grafana.${var.domain}" : ""
 
   env_file = join("\n", [
     "# Written by infra/terraform/vps; do not edit on the server (the next apply replaces it).",
@@ -42,6 +44,11 @@ locals {
     "CONTAINER_OSRM_DEFAULT_PARALLEL=1",
     "CONTAINER_OSRM_DEFAULT_MIN_INTERVAL_MS=1000",
     "CONTAINER_GEOCODER_URL=${var.geocoder_url}",
+    # Monitoring (profile `monitoring`): Grafana's admin password and its address.
+    "GRAFANA_ADMIN_PASSWORD=${random_password.grafana.result}",
+    "GRAFANA_SITE_ADDRESS=${local.grafana == "" ? "http://grafana.localhost" : local.grafana}",
+    "GRAFANA_ROOT_URL=${local.grafana == "" ? "http://localhost:3000" : "https://${local.grafana}"}",
+    "GRAFANA_COOKIE_SECURE=${local.grafana == "" ? "false" : "true"}",
     "",
   ])
 
@@ -57,6 +64,11 @@ resource "random_password" "db" {
 
 resource "random_password" "rabbitmq" {
   length  = 32
+  special = false
+}
+
+resource "random_password" "grafana" {
+  length  = 24
   special = false
 }
 

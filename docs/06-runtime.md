@@ -161,8 +161,18 @@ root's development tools; it is never deployed.
   Locally `pnpm monitoring:up` / `pnpm monitoring:down` (Prometheus on http://127.0.0.1:9090); on
   a VPS the Terraform variable `monitoring` (`true` starts the profile, `false` removes its
   containers by the label `heatmap.monitoring=true` and keeps their data volumes). Contents:
-  Prometheus now; node-exporter, cAdvisor and Grafana (B.7), Loki and its collector (B.8),
-  Alertmanager (B.9).
+  Prometheus (15 days, at most 2 GB), node-exporter (the server), cAdvisor (the containers) and
+  Grafana with the dashboards "Services" and "Server and containers" provisioned from
+  `infra/monitoring/grafana` (B.7); Loki and its collector (B.8), Alertmanager (B.9) follow.
+  Grafana: locally http://127.0.0.1:3000 (user `admin`, `GRAFANA_ADMIN_PASSWORD`); on a VPS
+  `https://grafana.<domain>` through the web server (Terraform outputs `grafana_url`,
+  `grafana_password`; an A record for `grafana.<domain>` is needed). Prometheus has no public
+  address.
+- **Metrics:** every service and the gateway serve `GET /metrics` (`packages/common/src/metrics.ts`,
+  inside the network only; the gateway does not route it, the web server does not expose it):
+  `http_request_duration_seconds{method, route, status}` (route template, never the raw URL),
+  the process figures of prom-client (CPU, memory, event loop, GC), `cache_requests_total`, and in
+  accessibility `calculations_total{city, outcome}` and `calculation_duration_seconds{city}`.
 - **Evidence for the defence:** a Jaeger screenshot of one calculation trace and a log excerpt
   filtered by one `correlation_id` across three services go into `docs/evidence/`.
 
