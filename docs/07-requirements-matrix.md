@@ -119,3 +119,19 @@ Plan: `docs/plan.md`, phase B. Rows are added as the steps are done.
 | Central logs (ELK / Loki) | Loki and Grafana Alloy in the profile `monitoring` (`infra/monitoring/loki`, `infra/monitoring/alloy`), dashboard "Logs" | A request found in every service by its correlation id (local check; on the server after the deployment); `specs/backend.md#monitoring` | ready locally; on the VPS with the next deployment |
 | Alerting (Alertmanager) | `infra/monitoring/prometheus/alerts.yml` (4 rules + Watchdog), Alertmanager to Telegram (`infra/monitoring/alertmanager`), external uptime monitor and dead man's switch (owner's accounts) | `alerts.test.yml` (promtool), `pnpm monitoring:check` in CI; a stopped service gives a Telegram message and a resolved one (local check) | ready locally; external checks by the owner |
 | CI/CD with registry and automatic deployment, rollback | `.github/workflows/ci.yml` (jobs `images`, `deploy`), GitHub Container Registry, `infra/deploy/deploy.sh`, Terraform `deploy_public_key` | `scripts/deploy-test.sh` (good version deployed, broken one rolled back); a merge into `main` deploys (after the GitHub setup); `specs/backend.md#delivery-cicd` | ready; first automatic deployment after the setup |
+
+## CI/CD
+
+Plan: `docs/plan.md`, phase I (I.1). Details and the criterion-by-criterion list: `specs/cicd.md`.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| Documentation: diagram, tool, stages, artifacts, environments | `specs/cicd.md` | Document | ready |
+| CI with code checks, build, tests | `.github/workflows/ci.yml`: `lint`, `check`, `integration`, `contracts`, `database`, `e2e`, `monitoring` | Runs on pull requests and on `main` | ready |
+| CD | jobs `images` (GitHub Container Registry) and `deploy` (SSH, `infra/deploy/deploy.sh`) | `scripts/deploy-test.sh`; first automatic deployment after the GitHub setup | ready; deployment after setup |
+| Triggers, dependency cache, artifacts | `on: push / pull_request / workflow_dispatch`; `.github/actions/setup` (pnpm store cache), Docker layer cache; images, coverage, JUnit, e2e and mutation reports | Run summary and artifacts | ready; cache hit visible on the next run |
+| Reports: test counts, linter results | `scripts/ci-summary.ts` on the run's summary page | Run summary | ready; visible on the next run |
+| Deployment errors handled | `needs:` chain, `compose up --wait`, external health check, rollback | `scripts/deploy-test.sh` | ready |
+| Secrets in secure storage, static security analysis | GitHub Secrets; `pnpm audit` | `specs/cicd.md#security` | ready |
+| Maximum: advanced CD, containerization, observability, quality gates, IaC | rollback and migrations in CD; multi-stage images and Compose; Prometheus/Grafana/Loki, commit tags, Telegram notification; coverage and mutation thresholds, protected `main`; Terraform | `specs/cicd.md#advanced-directions` | ready |
+

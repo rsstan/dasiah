@@ -15,7 +15,10 @@ export default defineConfig({
   failOnFlakyTests: process.env['CI'] !== undefined,
   timeout: 300_000,
   expect: { timeout: 60_000 },
-  reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['html', { open: 'never' }]],
+  reporter:
+    process.env['CI'] === undefined
+      ? 'list'
+      : [['list'], ['html', { open: 'never' }], ['junit', { outputFile: 'reports/junit.xml' }]],
   use: {
     baseURL: process.env['E2E_BASE_URL'] ?? `http://localhost:${process.env['E2E_WEB_PORT'] ?? '8088'}`,
     channel: process.env['E2E_BROWSER_CHANNEL'] ?? 'chrome',

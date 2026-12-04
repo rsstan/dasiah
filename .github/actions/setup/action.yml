@@ -1,0 +1,24 @@
+# Node.js of .nvmrc, pnpm of package.json (corepack), the pnpm store cached by the lock file, and
+# the dependencies installed exactly as locked. Used by every job of ci.yml.
+name: setup
+description: Node.js, pnpm with a cached store, dependencies installed from the lock file
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+    - name: pnpm
+      shell: bash
+      run: |
+        corepack enable
+        echo "PNPM_STORE=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+    # The store holds every package once; a hit makes the install a copy instead of a download.
+    - uses: actions/cache@v6
+      with:
+        path: ${{ env.PNPM_STORE }}
+        key: pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ runner.os }}-
+    - name: Install (frozen lock file)
+      shell: bash
+      run: pnpm install --frozen-lockfile

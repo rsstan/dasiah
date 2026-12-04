@@ -209,7 +209,20 @@ Target: an existing VPS and an own domain, `infra/terraform/vps`. Decided 2026-1
 - [ ] D.7 Update and rollback: redeploy a new commit, then the previous one; notes in `specs/microservices.md`.
       Done when: both are demonstrated without data loss.
 
-## Phase 10 — Cloud deployment
+## Phase I — Infrastructure modules: CI/CD, Containerization, Cloud (tasks "CI/CD", "Containerization", "Cloud")
+
+Decided 2026-12-04: the back-end module waits (B.11-B.12); the cloud is the existing Hetzner Cloud
+VPS extended with Hetzner's managed services (replaces the AWS target of the former phase 10).
+Each module gets one document in `specs/` that answers every criterion and points to the code.
+
+- [ ] I.1 CI/CD complete: dependency cache (pnpm store) in every job; test counts and linter results on the run's summary page; `specs/cicd.md` (pipeline diagram, tool, stages and why, artifacts, environments dev/test/production, security, quality, the chosen maximum directions).
+      Done when: a CI run shows the cache hit and the test counts; every criterion of the task has a section or a row with a link.
+- [ ] I.2 Containerization complete: isolated Compose networks (edge, application, data, monitoring); `EXPOSE` in every image; resource limits and restart policies for every container; non-root users where possible and a written reason where not (Caddy on 80/443, cAdvisor privileged, db-init); measurements (image sizes, build time, cold start, resource use) in `docs/evidence/containers.md`; `specs/containerization.md` (images, containers, ports, volumes, variables, health checks, diagram, resources).
+      Done when: the stack starts and every test passes with the networks; every image and container is described.
+- [ ] I.3 Cloud on Hetzner: Terraform with the `hcloud` provider for a Cloud Firewall (22, 80, 443) on the server; Hetzner Object Storage (S3) for the raw GTFS feeds and timetable artifacts (transit-data storage driver `s3`) and the nightly database backups; credentials only as Terraform variables and in the server's protected env file; a restart test; `specs/cloud.md` (architecture, resources, reproduction, security and least privilege, costs, evidence).
+      Done when: the feeds and backups are in the bucket, the firewall is managed by Terraform, the site survives a server restart, and `specs/cloud.md` answers every criterion.
+
+## Phase 10 — Cloud deployment (superseded by phase I on 2026-12-04)
 
 Meanwhile a provider-agnostic single-VPS deployment exists (`infra/terraform/vps`, Compose profile
 `full` behind Caddy); the AWS steps below remain the target.
