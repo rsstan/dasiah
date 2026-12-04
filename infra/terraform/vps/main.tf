@@ -53,6 +53,8 @@ locals {
     "ALERT_TELEGRAM_BOT_TOKEN=${var.telegram_bot_token}",
     "ALERT_TELEGRAM_CHAT_ID=${var.telegram_chat_id}",
     "ALERT_DEADMAN_URL=${var.deadman_url}",
+    # Profiles for deployments by CI (infra/deploy/deploy.sh reads them from this file).
+    "COMPOSE_PROFILES=full${var.monitoring ? ",monitoring" : ""}",
     "",
   ])
 
@@ -87,7 +89,7 @@ resource "tls_private_key" "jwt" {
 
 resource "terraform_data" "deploy" {
   # Redeploy when the code version or the configuration changes.
-  triggers_replace = [var.git_ref, sha256(local.env_file), var.host, join(",", var.osrm_cities), var.monitoring]
+  triggers_replace = [var.git_ref, sha256(local.env_file), var.host, join(",", var.osrm_cities), var.monitoring, var.deploy_public_key]
 
   connection {
     type        = "ssh"
@@ -110,6 +112,8 @@ resource "terraform_data" "deploy" {
       # Building images and OSRM data needs memory in peaks; a swap file absorbs them.
       "if [ ! -f /swapfile ] && [ -z \"$(swapon --show --noheadings)\" ]; then sudo fallocate -l 4G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab > /dev/null; fi",
       "sudo mkdir -p ${var.app_dir} && sudo chown ${var.ssh_user} ${var.app_dir}",
+      # The key of the CI pipeline (deployments only), added once.
+      "${var.deploy_public_key == "" ? "true" : "mkdir -p ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && (grep -qxF '${var.deploy_public_key}' ~/.ssh/authorized_keys || echo '${var.deploy_public_key}' >> ~/.ssh/authorized_keys)"}",
     ]
   }
 
@@ -136,6 +140,8 @@ resource "terraform_data" "deploy" {
       # profile above starts them with the rest.
       "${var.monitoring ? "true" : "sudo infra/compose/monitoring-off.sh heatmap"}",
       "sudo ${local.compose} up -d --build --wait --wait-timeout 900",
+      # Now the images built here run: a later CI deployment rolls back to these, not to its last tag.
+      "rm -f ${var.app_dir}/deployed.env",
       # Images and build cache of earlier deployments.
       "sudo docker image prune -f > /dev/null && sudo docker builder prune -f --filter until=168h > /dev/null",
       "sudo ${local.compose} ps --format '{{.Service}} {{.Status}}'",

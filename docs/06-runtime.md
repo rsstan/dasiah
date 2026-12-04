@@ -208,14 +208,25 @@ migrate up/down/up, seeds, smoke test, data dictionary diff), integration tests,
 container logs are kept as an artifact for 7 days).
 Planned (phase 10): image publishing and deployment.
 
-## Deployment (phase 10)
+## Deployment
 
-- One EC2 instance, Docker Compose with the production override (no published internal ports,
-  restart policies, resource limits, Caddy for TLS and static files).
-- Secrets from AWS SSM Parameter Store into the environment at deploy time.
-- S3 bucket for raw GTFS, artifacts and nightly `pg_dump` backups; restore procedure documented
-  and tried once.
-- Deploy job: SSH, pull images by SHA, run `db-migrate`, `docker compose up -d`, wait for
-  gateway readiness, roll back to the previous SHA on failure.
-- OSRM data is built on the instance or downloaded from S3; the Mazowieckie and Lithuania
-  extracts fit a small instance, check memory before choosing the type.
+- **Provisioning: Terraform** (`infra/terraform/vps`): Docker, firewall, swap, the secrets in
+  `/opt/heatmap/.env.vps` (mode 600), OSRM data, the first start with images built on the server.
+  Also when a variable changes (domain, monitoring, cities with own OSRM, alert settings).
+- **Every merge into `main`: CI/CD** (`.github/workflows/ci.yml`, plan B.10): all checks
+  (lint, audit, types, unit and integration tests with coverage thresholds, contracts,
+  database, end-to-end, monitoring configuration); then the images are built and pushed to
+  GitHub Container Registry as `ghcr.io/<owner>/<repo>/<name>:<commit>` (and `:main`); then the
+  job `deploy` (environment `production`, one at a time) logs the server in to the registry with
+  the run's own token, runs `infra/deploy/deploy.sh <commit>` over SSH and logs out again.
+- **`deploy.sh` on the server:** checks out the commit, pulls its images, `docker compose up -d
+  --wait` (db-init runs the migrations first; the services start only after it; `--wait` waits
+  until every container is healthy). On any failure it starts the previous images and commit
+  again (rollback, exit 1); the deployed version is recorded in `/opt/heatmap/deployed.env`.
+  Migrations only add, so the previous version works on the new schema. Tested by
+  `scripts/deploy-test.sh` (a good version deployed, a broken one rolled back).
+- **Keys and secrets:** a dedicated SSH key for deployments (`deploy_public_key` in Terraform,
+  its private half the GitHub secret `DEPLOY_SSH_KEY`); `DEPLOY_HOST`, `DEPLOY_KNOWN_HOSTS`
+  (pinned host key); the repository variable `DEPLOY_ENABLED=true` switches the job on. The
+  application's secrets never leave the server.
+

@@ -228,6 +228,7 @@ terraform output -raw demo_password            # password of the demo accounts
 | `monitoring` | `false` | `true` starts the optional monitoring (Compose profile `monitoring`: Prometheus, exporters, Grafana at `https://grafana.<domain>`, which needs an A record); `false` removes it and keeps its data; one `terraform apply` either way. `terraform output -raw grafana_password` gives the Grafana password |
 | `telegram_bot_token`, `telegram_chat_id` | empty | alerts of the monitoring to Telegram ([specs/backend.md#monitoring](backend.md#monitoring)) |
 | `deadman_url` | empty | ping address of healthchecks.io for the dead man's switch |
+| `deploy_public_key` | empty | public half of the CI deployment key ([specs/backend.md#delivery-cicd](backend.md#delivery-cicd)); after that every merge into `main` deploys by itself |
 
 - New commits on the same branch: `terraform apply -replace=terraform_data.deploy`. Data volumes
   stay across deployments.
