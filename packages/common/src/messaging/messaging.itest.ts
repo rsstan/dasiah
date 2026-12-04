@@ -311,3 +311,30 @@ describe('messaging', () => {
     await pool.query(`DELETE FROM demo.outbox WHERE published_at IS NULL`);
   });
 });
+
+describe('broker start-up', () => {
+  it('survives the broker closing the connection during setup, and retries', async () => {
+    // As RabbitMQ does with 541 "cluster_not_formed" when a quorum queue is declared too early:
+    // the raw connection reports an error and the setup fails. The first attempt fails so.
+    const { logger, lines } = captureLogger('places');
+    const broker = new Broker({ url: rabbit.getAmqpUrl(), service: 'places', logger });
+    let attempts = 0;
+    broker.attach({
+      attach: async (model: amqp.ChannelModel) => {
+        attempts += 1;
+        if (attempts === 1) {
+          model.emit('error', new Error('541 INTERNAL_ERROR - cluster_not_formed'));
+          throw new Error('setup failed');
+        }
+      },
+    });
+    try {
+      await broker.start();
+      expect(attempts).toBeGreaterThanOrEqual(2);
+      expect(broker.isConnected).toBe(true);
+      expect(lines.some((l) => l['msg'] === 'broker connection error during setup')).toBe(true);
+    } finally {
+      await broker.close();
+    }
+  });
+});

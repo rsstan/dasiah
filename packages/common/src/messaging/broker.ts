@@ -75,6 +75,11 @@ export class Broker {
         initialMaxRetries: this.options.initialMaxRetries ?? 10,
         waitForConnect: false,
         setup: async (raw: ChannelModel) => {
+          // The raw connection has no error listener of its own while it is being set up. If the
+          // broker closes it now (e.g. 541 "cluster_not_formed" for a quorum queue just after a
+          // restart), an unheard 'error' event would end the process instead of the setup failing
+          // and the connection being retried.
+          raw.on('error', (error: Error) => logger.warn({ err: error }, 'broker connection error during setup'));
           await assertTopology(raw, service, this.options.topology);
           for (const attachment of this.attachments) {
             await attachment.attach(raw);
