@@ -798,6 +798,16 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "kind": "home",
+                "label": "Home",
+                "addressText": "Marszałkowska 1, Warszawa",
+                "cityCode": "waw",
+                "location": {
+                  "lat": 52.2297,
+                  "lon": 21.0122
+                }
               }
             }
           }
@@ -1297,6 +1307,9 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "label": "Parents' home"
               }
             }
           }
@@ -2493,6 +2506,29 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "summary": "Prometheus metrics of the process",
+        "description": "Text exposition format. Inside the network only (scraped by Prometheus of the optional\nprofile `monitoring`); never routed by the gateway or the web server.\n",
+        "tags": [
+          "health"
+        ],
+        "x-access": "internal",
+        "responses": {
+          "200": {
+            "description": "Metrics in the Prometheus text format.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

@@ -16,6 +16,11 @@ validation and contract tests, the gateway route table (`routes.json`), event ty
 schemas and the RabbitMQ topology. `@heatmap/contracts` exports them together with
 `validateEvent()`. CI regenerates and fails when the committed output differs.
 
+**In the browser:** the gateway serves Swagger UI of the public API at `/api/docs`
+(https://dasiah.app/api/docs; locally http://localhost:8080/api/docs) and the document itself at
+`/api/docs/json` (`apps/gateway/src/docs.ts`). Every operation with a request body has an
+`example`; a unit test checks each example against its schema (`packages/contracts/src/index.test.ts`).
+
 ## Common rules
 
 - JSON, `camelCase`. Errors: `application/problem+json` with `type`, `title`, `status`,
@@ -45,6 +50,13 @@ Access: P = public, U = signed-in user, A = admin. Limits are per minute, per us
 | GET `/admin/feed-versions/{id}` | transit-data | A | 60 | One version with import status and error (poll after import) |
 | POST `/admin/feed-sources/{code}/import` | transit-data | A | 6 | Answers 202 `{feedVersionId, status: downloading, duplicate}` at once; download and import run in the background; a failed download or an archive imported before ends as `failed` with the reason; 409 import running |
 | POST `/admin/feed-versions/{id}/activate` | transit-data | A | 6 | Activate a validated version; 409 if not validated |
+| GET `/admin/boundaries?q=` | transit-data | A | 20 | Administrative boundaries of cities by name (OpenStreetMap Nominatim), with polygon; 503 when Nominatim is down |
+| GET `/admin/cities` | transit-data | A | 60 | Every city, hidden ones too, with cell count and feed sources |
+| POST `/admin/cities` | transit-data | A | 6 | `{code, name, countryCode, timezone, h3Resolution?, boundary}` -> 201; the grid is built at once; 409 taken code, 422 unknown time zone or a boundary that is not a city (over `MAX_GRID_CELLS` cells) |
+| PATCH `/admin/cities/{code}` | transit-data | A | 20 | `{name?, isEnabled?}`: rename, hide from users, show again |
+| POST `/admin/cities/{code}/feed-sources` | transit-data | A | 6 | `{code, name, url, license}` -> 201; then import as above; 409 taken code |
+| GET `/admin/car-routing` | accessibility | A | 60 | OSRM server per city and where it comes from (`admin`, `configuration`, `default`, `none`) |
+| PUT / DELETE `/admin/car-routing/{cityCode}` | accessibility | A | 20 | Set the OSRM server of a city; DELETE goes back to the configured or default one |
 | GET `/geocode?city=&q=` | places | P | 30 | Up to 5 candidates `{displayName, lat, lon}` |
 | GET `/places` | places | U | 60 | Saved places |
 | POST `/places` | places | U | 20 | `{kind, label, addressText, cityCode, location: {lat, lon}}`; 409 at 20 places or duplicate label |
@@ -93,7 +105,7 @@ Responses:
 | GET `/.well-known/jwks.json` | identity | gateway | Public keys for token verification |
 | GET `/internal/cities/{code}/active-feed` | transit-data | accessibility | `{feedVersionId, validFrom, validTo}`; used at start-up |
 | GET `/internal/feed-versions/{id}/timetable?date=YYYY-MM-DD` | transit-data | accessibility | Timetable artifact for one service date (format in `05-algorithms.md`), gzip, `ETag` |
-| GET `/internal/feed-versions/{id}/hex-access` | transit-data | accessibility | Cells of the city with centroid and access stops `[stopId, walkS]`, `ETag` |
+| GET `/internal/feed-versions/{id}/hex-access` | transit-data | accessibility | Cells of the city with centroid and access stops `[stopId, walkS]`, the city's time zone, `ETag` |
 
 ## Events
 

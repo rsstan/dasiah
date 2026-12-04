@@ -7,6 +7,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { ForbiddenPage } from '../pages/ForbiddenPage.tsx';
 import { useSession } from '../features/auth/index.ts';
 import { Skeleton } from '../shared/ui/index.ts';
+import { isAdmin } from '@heatmap/contracts/roles';
 
 export function RequireAuth() {
   const auth = useSession();
@@ -30,7 +31,7 @@ export function RequireAuth() {
 
 export function RequireAdmin({ children }: { children: ReactNode }) {
   const auth = useSession();
-  if (auth.kind === 'signed-in' && auth.user.role !== 'admin') {
+  if (auth.kind === 'signed-in' && !isAdmin(auth.user.role)) {
     return <ForbiddenPage />;
   }
   return children;

@@ -89,6 +89,12 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "email": "ann@example.com",
+                "password": "correct-horse-battery",
+                "displayName": "Ann",
+                "locale": "en"
               }
             }
           }
@@ -445,6 +451,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "email": "ann@example.com",
+                "password": "correct-horse-battery"
               }
             }
           }
@@ -1622,6 +1632,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "displayName": "Ann K.",
+                "locale": "pl"
               }
             }
           }
@@ -2310,6 +2324,10 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "example": {
+                "currentPassword": "correct-horse-battery",
+                "newPassword": "staple-battery-horse-2"
               }
             }
           }
@@ -2862,6 +2880,29 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "summary": "Prometheus metrics of the process",
+        "description": "Text exposition format. Inside the network only (scraped by Prometheus of the optional\nprofile `monitoring`); never routed by the gateway or the web server.\n",
+        "tags": [
+          "health"
+        ],
+        "x-access": "internal",
+        "responses": {
+          "200": {
+            "description": "Metrics in the Prometheus text format.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
                 }
               }
             }

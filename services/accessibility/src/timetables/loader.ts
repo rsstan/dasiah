@@ -1,17 +1,10 @@
-// Getting timetables into memory: at start-up for every configured city, and on
-// transit.feed.activated.v1 (consumer, inbox transaction).
-import type { EventHandlers, Logger, PoolClient } from '@heatmap/common';
-import type { Snapshot, TimetableStore } from './store.ts';
+// Getting timetables into memory: at start-up for every city transit-data lists, again in retry
+// rounds (cities added later, loads that failed), and on transit.feed.activated.v1 (consumer,
+// inbox transaction).
+import { databaseOf, type Database, type EventHandlers, type Logger } from '@heatmap/common';
+import { recordSnapshot } from '../repositories/snapshots.ts';
+import type { TimetableStore } from './store.ts';
 import type { TransitClient } from './transit-client.ts';
-
-const UPSERT_SNAPSHOT = `
-  INSERT INTO accessibility.feed_snapshots (feed_version_id, city_code, valid_from, valid_to, is_current)
-  VALUES ($1, $2, $3, $4, true)
-  ON CONFLICT (feed_version_id) DO UPDATE SET is_current = true, loaded_at = now()`;
-
-async function record(client: PoolClient, s: Snapshot): Promise<void> {
-  await client.query(UPSERT_SNAPSHOT, [s.feedVersionId, s.cityCode, s.validFrom, s.validTo]);
-}
 
 export class TimetableLoader {
   private readonly store: TimetableStore;
@@ -29,7 +22,7 @@ export class TimetableLoader {
    * feed, or whose load fails, is skipped with a log line; the service starts anyway, readiness
    * reports what is loaded, and `retryMissing` tries again later.
    */
-  async loadAll(cities: readonly string[], connect: () => Promise<PoolClient>, retry = false): Promise<void> {
+  async loadAll(cities: readonly string[], db: Database, retry = false): Promise<void> {
     for (const city of cities) {
       if (this.store.current(city) !== undefined) {
         continue;
@@ -44,12 +37,7 @@ export class TimetableLoader {
         if (this.store.current(city) !== undefined) {
           continue; // the activation event was faster; never replace a newer snapshot
         }
-        const client = await connect();
-        try {
-          await record(client, snapshot);
-        } finally {
-          client.release();
-        }
+        await recordSnapshot(db, snapshot);
         this.store.install(snapshot);
       } catch (error) {
         this.logger[retry ? 'warn' : 'error'](
@@ -63,18 +51,28 @@ export class TimetableLoader {
   }
 
   /**
-   * Keeps trying cities that still have no timetable (transit-data was down at start-up, or a
-   * load failed), every `intervalMs`, one round at a time. Returns a function that stops it.
+   * Keeps trying cities that still have no timetable (transit-data was down at start-up, a load
+   * failed, or an admin added the city), every `intervalMs`, one round at a time. The city list
+   * is asked for again in every round. Returns a function that stops it.
    */
-  retryMissing(cities: readonly string[], connect: () => Promise<PoolClient>, intervalMs: number): () => void {
+  retryMissing(listCities: () => Promise<readonly string[]>, db: Database, intervalMs: number): () => void {
     let running = false;
-    const timer = setInterval(() => {
+    const round = async () => {
+      const cities = await listCities().catch((error: unknown) => {
+        this.logger.warn({ err: error }, 'city list of transit-data not available, will retry');
+        return [];
+      });
       const missing = cities.filter((c) => this.store.current(c) === undefined);
-      if (running || missing.length === 0) {
+      if (missing.length > 0) {
+        await this.loadAll(missing, db, true);
+      }
+    };
+    const timer = setInterval(() => {
+      if (running) {
         return;
       }
       running = true;
-      void this.loadAll(missing, connect, true).finally(() => {
+      void round().finally(() => {
         running = false;
       });
     }, intervalMs);
@@ -87,22 +85,22 @@ export class TimetableLoader {
    * once that is committed, install. Installing earlier would serve a feed version that has no
    * snapshot row yet, or never gets one when the commit fails.
    */
-  handlers(cities: readonly string[]): EventHandlers {
+  handlers(accepts: (city: string) => boolean): EventHandlers {
     return {
       'transit.feed.activated.v1': async (event, tx, afterCommit) => {
         const feed = event.data;
-        if (!cities.includes(feed.cityCode)) {
+        if (!accepts(feed.cityCode)) {
           this.logger.info({ city: feed.cityCode }, 'feed of a city this instance does not serve; ignored');
           return;
         }
         const current = this.store.current(feed.cityCode);
         if (current !== undefined && current.feedVersionId === feed.feedVersionId) {
-          await record(tx, current);
+          await recordSnapshot(databaseOf(tx), current);
           return;
         }
         // On failure this throws: the message is retried and the previous snapshot keeps serving.
         const snapshot = await this.store.build(feed);
-        await record(tx, snapshot);
+        await recordSnapshot(databaseOf(tx), snapshot);
         afterCommit(() => this.store.install(snapshot));
       },
     };

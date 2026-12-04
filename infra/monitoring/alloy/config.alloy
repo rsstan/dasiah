@@ -1,0 +1,59 @@
+// Grafana Alloy of the Compose profile `monitoring` (plan B.8): reads the stdout of every container
+// of the Compose project from the Docker socket and sends it to Loki. The services log JSON (pino):
+// `level` becomes a label, `correlation_id` and `trace_id` structured metadata. Lines that are not
+// JSON (PostgreSQL, RabbitMQ, ...) are kept as they are.
+
+discovery.docker "containers" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "compose" {
+  targets = discovery.docker.containers.targets
+
+  // Only the application's own Compose project (not other projects on the same Docker).
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+    regex         = sys.env("COMPOSE_PROJECT")
+    action        = "keep"
+  }
+
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "service"
+  }
+}
+
+loki.source.docker "containers" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.compose.output
+  forward_to = [loki.process.json.receiver]
+}
+
+loki.process "json" {
+  stage.json {
+    expressions = {
+      level          = "level",
+      correlation_id = "correlation_id",
+      trace_id       = "trace_id",
+    }
+  }
+
+  stage.labels {
+    values = { level = "" }
+  }
+
+  stage.structured_metadata {
+    values = {
+      correlation_id = "",
+      trace_id       = "",
+    }
+  }
+
+  forward_to = [loki.write.local.receiver]
+}
+
+loki.write "local" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

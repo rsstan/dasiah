@@ -9,11 +9,22 @@ import {
   type FastifyReply,
   type FastifyRequest,
 } from '@heatmap/common';
-import { openApiDocuments } from '@heatmap/contracts';
+import { isAdmin, openApiDocuments } from '@heatmap/contracts';
 import type { AppContext } from '../context.ts';
 import type { Importer } from '../import/importer.ts';
-import { findCity, findCoverage, listEnabledCities, type CityRow } from '../repositories/cities.ts';
+import { findCity, findCoverage } from '../repositories/cities.ts';
 import type { ArtifactStore, Artifact } from '../timetable/artifacts.ts';
+import {
+  activeFeedOf,
+  addFeedSource,
+  changeCity,
+  createCity,
+  enabledCities,
+  listAdminCities,
+  searchBoundaries,
+  type CreateCityInput,
+  type FeedSourceInput,
+} from '../usecases/cities.ts';
 import { activateFeedVersion, getFeedVersion, listFeedVersions } from '../usecases/feeds.ts';
 
 const contract = (method: string, path: string) => routeSchema(openApiDocuments['transit-data'], method, path);
@@ -24,27 +35,9 @@ function requestOnly(method: string, path: string) {
   return schema;
 }
 
-function activeFeed(city: CityRow) {
-  return city.feedVersionId === null || city.validFrom === null || city.validTo === null
-    ? null
-    : { feedVersionId: city.feedVersionId, cityCode: city.code, validFrom: city.validFrom, validTo: city.validTo };
-}
-
-function toCity(city: CityRow) {
-  return {
-    code: city.code,
-    name: city.name,
-    countryCode: city.countryCode,
-    timezone: city.timezone,
-    h3Resolution: city.h3Resolution,
-    bounds: { west: city.west, south: city.south, east: city.east, north: city.north },
-    activeFeed: activeFeed(city),
-  };
-}
-
 /** Admin routes are guarded by the gateway too; this check keeps a direct call from working. */
 function requireAdmin(): void {
-  if (currentContext()?.userRole !== 'admin') {
+  if (!isAdmin(currentContext()?.userRole)) {
     throw new ForbiddenError('Administrators only.', { type: '/problems/admin-only' });
   }
 }
@@ -70,7 +63,7 @@ export async function registerRoutes(
   { importer, artifacts }: { importer: Importer; artifacts: ArtifactStore },
 ): Promise<void> {
   app.get('/cities', { schema: contract('get', '/cities') }, async () => ({
-    items: (await listEnabledCities(ctx.db)).map(toCity),
+    items: await enabledCities(ctx),
   }));
 
   app.get('/cities/:code/coverage', { schema: contract('get', '/cities/{code}/coverage') }, async (req) => {
@@ -116,13 +109,44 @@ export async function registerRoutes(
     },
   );
 
+  app.get('/admin/boundaries', { schema: contract('get', '/admin/boundaries') }, async (req) => {
+    requireAdmin();
+    return { items: await searchBoundaries(ctx, (req.query as { q: string }).q) };
+  });
+
+  app.get('/admin/cities', { schema: contract('get', '/admin/cities') }, async () => {
+    requireAdmin();
+    return { items: await listAdminCities(ctx) };
+  });
+
+  app.post('/admin/cities', { schema: contract('post', '/admin/cities') }, async (req, reply) => {
+    requireAdmin();
+    const city = await createCity(ctx, req.body as CreateCityInput);
+    return reply.status(201).header('location', `/api/v1/admin/cities/${city.code}`).send(city);
+  });
+
+  app.patch('/admin/cities/:code', { schema: contract('patch', '/admin/cities/{code}') }, async (req) => {
+    requireAdmin();
+    return changeCity(ctx, (req.params as { code: string }).code, req.body as { name?: string; isEnabled?: boolean });
+  });
+
+  app.post(
+    '/admin/cities/:code/feed-sources',
+    { schema: contract('post', '/admin/cities/{code}/feed-sources') },
+    async (req, reply) => {
+      requireAdmin();
+      const source = await addFeedSource(ctx, (req.params as { code: string }).code, req.body as FeedSourceInput);
+      return reply.status(201).send(source);
+    },
+  );
+
   app.get(
     '/internal/cities/:code/active-feed',
     { schema: contract('get', '/internal/cities/{code}/active-feed') },
     async (req) => {
       const { code } = req.params as { code: string };
       const city = await findCity(ctx.db, code);
-      const feed = city === undefined ? null : activeFeed(city);
+      const feed = city === undefined ? null : activeFeedOf(city);
       if (feed === null) {
         throw new NotFoundError(`City ${code} has no active timetable.`, { type: '/problems/no-active-feed' });
       }

@@ -141,6 +141,56 @@
   },
   {
     "method": "GET",
+    "path": "/admin/boundaries",
+    "service": "transit-data",
+    "operationId": "searchBoundaries",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 20
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/admin/cities",
+    "service": "transit-data",
+    "operationId": "listAdminCities",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 60
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/admin/cities",
+    "service": "transit-data",
+    "operationId": "createCity",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 6
+    }
+  },
+  {
+    "method": "PATCH",
+    "path": "/admin/cities/{code}",
+    "service": "transit-data",
+    "operationId": "updateCity",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 20
+    }
+  },
+  {
+    "method": "POST",
+    "path": "/admin/cities/{code}/feed-sources",
+    "service": "transit-data",
+    "operationId": "createFeedSource",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 6
+    }
+  },
+  {
+    "method": "GET",
     "path": "/legend",
     "service": "accessibility",
     "operationId": "getLegend",
@@ -178,6 +228,36 @@
     "access": "public",
     "rateLimit": {
       "perMinute": 60
+    }
+  },
+  {
+    "method": "GET",
+    "path": "/admin/car-routing",
+    "service": "accessibility",
+    "operationId": "listCarRouting",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 60
+    }
+  },
+  {
+    "method": "PUT",
+    "path": "/admin/car-routing/{cityCode}",
+    "service": "accessibility",
+    "operationId": "setCarRouting",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 20
+    }
+  },
+  {
+    "method": "DELETE",
+    "path": "/admin/car-routing/{cityCode}",
+    "service": "accessibility",
+    "operationId": "resetCarRouting",
+    "access": "admin",
+    "rateLimit": {
+      "perMinute": 20
     }
   },
   {

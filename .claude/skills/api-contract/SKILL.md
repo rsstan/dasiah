@@ -14,7 +14,7 @@ description: Add or change an HTTP endpoint of a service or a gateway route. Use
 2. `pnpm contracts:gen && pnpm contracts:lint`; commit the regenerated files.
 3. Implement in the service:
    - route with the generated schema for validation and serialisation;
-   - handler -> use case -> repository; SQL only in repositories (Kysely);
+   - handler -> use case -> repository; SQL only in repositories (Drizzle);
    - read the caller from `X-User-Id` / `X-User-Role`; check ownership in the use case;
    - map domain errors to problem responses; never leak SQL or stack traces;
    - one transaction per command; if the command emits an event, insert the outbox row in it.

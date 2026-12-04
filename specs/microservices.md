@@ -32,8 +32,9 @@ gateway rules, resilience patterns, decisions) is in
 **What the product does.** For an address in a city it colours the city, hexagon by hexagon, by
 how much slower public transport is than a car (`t_transit / t_car`). It works for any city whose
 transport operator publishes its timetable in the open
-[GTFS](https://en.wikipedia.org/wiki/GTFS) format; Warsaw and Vilnius are the two cities
-configured today (a city needs its boundary, a feed source and, for real car times, OSRM data).
+[GTFS](https://en.wikipedia.org/wiki/GTFS) format. Warsaw is preset; an administrator adds any
+other city on the Admin page: finds it by name (boundary from OpenStreetMap), adds its feed
+source, imports and activates the timetable; car times come from its own OSRM or the public one.
 
 ## The picture
 
@@ -221,16 +222,20 @@ terraform output -raw demo_password            # password of the demo accounts
 | `host`, `ssh_user`, `ssh_private_key_path` | –, `root`, `~/.ssh/id_ed25519` | the server and how to reach it |
 | `repository_url`, `git_ref` | –, `main` | what to deploy; changing `git_ref` redeploys |
 | `domain` | empty | with a domain (A record to the VPS) Caddy obtains a TLS certificate and the site runs on HTTPS; without it plain HTTP on the IP, and sign-in sessions do not survive a page reload (browsers keep the refresh cookie only over HTTPS) |
-| `osrm_cities` | `[]` | cities with their own OSRM, e.g. `["vno"]` |
-| `osrm_public` | `false` | the other cities use the public OSRM instead of the stand-in; see [Car routing](#car-routing-osrm) |
-| `geocoder_url` | empty (stand-in) | e.g. `https://photon.komoot.io`; see [Geocoder](#geocoder) |
+| `osrm_cities` | `[]` | cities with their own OSRM, e.g. `["waw"]` |
+| `osrm_default_url` | `https://router.project-osrm.org` | OSRM for every other city; see [Car routing](#car-routing-osrm) |
+| `geocoder_url` | `https://photon.komoot.io` | Photon-compatible address search; see [Geocoder](#geocoder) |
+| `monitoring` | `false` | `true` starts the optional monitoring (Compose profile `monitoring`: Prometheus, exporters, Grafana at `https://grafana.<domain>`, which needs an A record); `false` removes it and keeps its data; one `terraform apply` either way. `terraform output -raw grafana_password` gives the Grafana password |
+| `telegram_bot_token`, `telegram_chat_id` | empty | alerts of the monitoring to Telegram ([specs/backend.md#monitoring](backend.md#monitoring)) |
+| `deadman_url` | empty | ping address of healthchecks.io for the dead man's switch |
 
 - New commits on the same branch: `terraform apply -replace=terraform_data.deploy`. Data volumes
   stay across deployments.
 - The generated secrets are stored in the Terraform state (`terraform.tfstate`, git-ignored) and
   in `/opt/heatmap/.env.vps` on the server (mode 600). Keep the state private.
 - The first timetable is testville (Warsaw); real feeds are imported from the Admin tab
-  (`vno_vvt` for Vilnius, `waw_ztm` for Warsaw) and activated there.
+  (`waw_ztm` for Warsaw) and activated there. Other cities are added on the same tab
+  (Cities -> Add a city), with their feed source.
 - This module is for a plain VPS that already exists. A cloud provider such as AWS would get its
   own module that also creates the machine, network, firewall rules and storage (planned as
   phase 10 in [docs/plan.md](../docs/plan.md)); the step that installs and starts the stack stays
@@ -259,8 +264,8 @@ the installed Chrome. It does not touch `.env` or the stack from A.
 
 ### Car routing (OSRM)
 
-`accessibility` gets driving times from an [OSRM](https://project-osrm.org/) server, **one per
-city**. There are three choices, set per city:
+`accessibility` gets driving times from an [OSRM](https://project-osrm.org/) server, chosen **per
+city**. There are three kinds:
 
 | Choice | Quality | Cost | Use for |
 | --- | --- | --- | --- |
@@ -268,34 +273,40 @@ city**. There are three choices, set per city:
 | **Public OSRM** `https://router.project-osrm.org` | real roads (OpenStreetMap, updated by the OSRM project) | none, but a demo server: fair use, no guarantee; about 1 s per 500 cells | a demo, occasional use |
 | **Own OSRM** (Compose profile `osrm`) | real roads, your data and update schedule | a one-time data build, a few GB of RAM | production |
 
-**How the choice is made.** The address of the OSRM for each city is an environment variable in
-`.env`; the stack reads it at start, so change it and restart (`pnpm full:up` in Docker):
+**How the choice is made.** For each city, in this order
+([routing.ts](../services/accessibility/src/car/routing.ts)):
 
-| Where accessibility runs | Variables | Stand-in | Public OSRM | Own OSRM |
-| --- | --- | --- | --- | --- |
-| in Docker (A, C, D) | `CONTAINER_OSRM_URL_WAW`, `CONTAINER_OSRM_URL_VNO` | empty (default) | `https://router.project-osrm.org` | `http://osrm-vno:5000` (`osrm-waw` for Warsaw) |
-| on the host (B) | `OSRM_URL_WAW`, `OSRM_URL_VNO` | `http://localhost:5000` (start the stand-in with `PORT=5000 node services/accessibility/src/test-support/osrm-stub.ts`) | `https://router.project-osrm.org` | `http://localhost:5002` (`5001` for Warsaw) |
+1. the server the admin set on the **Admin** page (Cities -> Car routing), stored in
+   `accessibility.car_routing`; it applies to the next maps at once, no restart;
+2. an own server from the configuration, `OSRM_URLS` (`city=url` pairs);
+3. the default server, `OSRM_DEFAULT_URL`, paced by `OSRM_DEFAULT_PARALLEL` and
+   `OSRM_DEFAULT_MIN_INTERVAL_MS` (1 and 1000 for the public server: its
+   [usage policy](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server) allows one
+   request per second);
+4. none: maps of the city answer 503 "car routing unavailable".
 
-**Public OSRM.** Its [usage policy](https://github.com/Project-OSRM/osrm-backend/wiki/Demo-server)
-allows at most one request per second, so also set the pacing: `CONTAINER_OSRM_PARALLEL=1` and
-`CONTAINER_OSRM_MIN_INTERVAL_MS=1000` in Docker (`OSRM_PARALLEL`, `OSRM_MIN_INTERVAL_MS` on the
-host). A map of Vilnius (4 339 cells, 9 requests) then takes about 8 s the first time; repeated
-questions come from the cache. Requests identify themselves as `transit-heatmap/1.0`.
+| Where accessibility runs | Variables | Default |
+| --- | --- | --- |
+| in Docker (A, C, D) | `CONTAINER_OSRM_URLS`, `CONTAINER_OSRM_DEFAULT_URL` (+ `_PARALLEL`, `_MIN_INTERVAL_MS`) | the stand-in for every city (local stacks work offline) |
+| on the host (B) | `OSRM_URLS`, `OSRM_DEFAULT_URL` | none; start the stand-in with `PORT=5000 node services/accessibility/src/test-support/osrm-stub.ts` and point both at `http://localhost:5000` |
+
+A map of 4 300 cells through the public server takes 9 requests, about 8 s the first time;
+repeated questions come from the cache. Requests identify themselves as `transit-heatmap/1.0`.
 
 **Own OSRM**, once per city:
 
 ```bash
-infra/osrm/build.sh vno                    # Lithuania: about 225 MB download, then extract/partition/customize
-infra/osrm/build.sh waw                    # Mazowieckie: about 300 MB, needs more memory
-pnpm compose --profile osrm up -d osrm-vno # serves infra/osrm/data/vno/ inside the Compose network
+infra/osrm/build.sh waw                    # Mazowieckie: about 300 MB download, then extract/partition/customize
+pnpm compose --profile osrm up -d osrm-waw # serves infra/osrm/data/waw/ inside the Compose network
 ```
 
-then set `CONTAINER_OSRM_URL_VNO=http://osrm-vno:5000` and restart. The data
-(`infra/osrm/data/<city>/`, git-ignored) stays until you rebuild it, e.g. for fresher roads.
+then set `CONTAINER_OSRM_URLS=waw=http://osrm-waw:5000` and restart, or set
+`http://osrm-waw:5000` for the city on the Admin page. The data (`infra/osrm/data/<city>/`,
+git-ignored) stays until you rebuild it, e.g. for fresher roads.
 
-**With Terraform (C)** the same choices are variables: `osrm_cities = ["vno"]` builds and starts
-your own OSRM on the server; `osrm_public = true` sends the other cities to the public server with
-the pacing set; neither keeps the stand-in.
+**With Terraform (C)**: `osrm_cities = ["waw"]` builds and starts your own OSRM for those cities;
+every other city, including the ones an admin adds, uses `osrm_default_url` (the public server by
+default). The stand-ins are not started on the server.
 
 ### Geocoder
 

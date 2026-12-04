@@ -1,11 +1,12 @@
 // Profile representation of the API (UserProfile in contracts/openapi/identity.yaml).
 import type { UserRecord } from '../repositories/users.ts';
+import type { Role } from '@heatmap/contracts';
 
 export interface Profile {
   readonly userId: string;
   readonly email: string;
   readonly displayName: string | null;
-  readonly role: 'user' | 'admin';
+  readonly role: Role;
   readonly locale: string;
   readonly createdAt: string;
 }

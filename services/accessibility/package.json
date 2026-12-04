@@ -12,8 +12,9 @@
     "@heatmap/common": "workspace:*",
     "@heatmap/contracts": "workspace:*",
     "cockatiel": "4.0.0",
+    "drizzle-orm": "0.45.4",
     "h3-js": "4.5.0",
-    "kysely": "0.29.9",
+    "prom-client": "15.1.3",
     "undici": "8.12.4"
   },
   "devDependencies": {

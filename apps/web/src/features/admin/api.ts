@@ -84,3 +84,93 @@ export function useActivateVersion() {
     onSuccess: refresh,
   });
 }
+
+// ------------------------------------------------------------------ cities (docs/plan.md B.5)
+
+export type AdminCity = Schemas['AdminCity'];
+export type BoundaryCandidate = Schemas['BoundaryCandidate'];
+export type CreateCityRequest = Schemas['CreateCityRequest'];
+export type FeedSource = Schemas['FeedSource'];
+export type CarRouting = Schemas['CarRouting'];
+
+const adminCitiesKey = [ME, 'admin', 'cities'] as const;
+const carRoutingKey = [ME, 'admin', 'car-routing'] as const;
+
+export function useAdminCities() {
+  return useQuery({
+    queryKey: adminCitiesKey,
+    queryFn: async ({ signal }) => (await request<{ items: AdminCity[] }>('/admin/cities', { signal })).body.items,
+  });
+}
+
+export function useCarRouting() {
+  return useQuery({
+    queryKey: carRoutingKey,
+    queryFn: async ({ signal }) =>
+      (await request<{ items: CarRouting[] }>('/admin/car-routing', { signal })).body.items,
+  });
+}
+
+/** Boundaries by name (OpenStreetMap); asked for on submit, not while typing (usage policy). */
+export function useBoundarySearch() {
+  return useMutation({
+    mutationFn: async (q: string) =>
+      (await request<{ items: BoundaryCandidate[] }>('/admin/boundaries', { query: { q } })).body.items,
+  });
+}
+
+function useRefreshCities() {
+  const client = useQueryClient();
+  return () => {
+    void client.invalidateQueries({ queryKey: adminCitiesKey });
+    void client.invalidateQueries({ queryKey: carRoutingKey });
+    void client.invalidateQueries({ queryKey: citiesKey });
+  };
+}
+
+export function useCreateCity() {
+  const refresh = useRefreshCities();
+  return useMutation({
+    mutationFn: async (city: CreateCityRequest) =>
+      (await request<AdminCity>('/admin/cities', { method: 'POST', body: city })).body,
+    onSuccess: refresh,
+  });
+}
+
+export function useUpdateCity() {
+  const refresh = useRefreshCities();
+  return useMutation({
+    mutationFn: async ({ code, change }: { code: string; change: { name?: string; isEnabled?: boolean } }) =>
+      (await request<AdminCity>(`/admin/cities/${encodeURIComponent(code)}`, { method: 'PATCH', body: change })).body,
+    onSuccess: refresh,
+  });
+}
+
+export function useAddFeedSource() {
+  const refresh = useRefreshCities();
+  return useMutation({
+    mutationFn: async ({ cityCode, source }: { cityCode: string; source: FeedSource }) =>
+      (
+        await request<FeedSource>(`/admin/cities/${encodeURIComponent(cityCode)}/feed-sources`, {
+          method: 'POST',
+          body: source,
+        })
+      ).body,
+    onSuccess: refresh,
+  });
+}
+
+/** Sets the OSRM server of a city, or (url undefined) goes back to the configured or default one. */
+export function useSetCarRouting() {
+  const refresh = useRefreshCities();
+  return useMutation({
+    mutationFn: async ({ cityCode, osrmUrl }: { cityCode: string; osrmUrl: string | undefined }) =>
+      (
+        await request<CarRouting>(
+          `/admin/car-routing/${encodeURIComponent(cityCode)}`,
+          osrmUrl === undefined ? { method: 'DELETE' } : { method: 'PUT', body: { osrmUrl } },
+        )
+      ).body,
+    onSuccess: refresh,
+  });
+}

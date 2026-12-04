@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Types, JSON documents and messaging topology generated from contracts/ (pnpm contracts:gen).",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./roles": "./src/roles.ts"
   },
   "dependencies": {
     "ajv": "8.20.0",

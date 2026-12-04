@@ -164,3 +164,25 @@ describe('server factory', () => {
     expect(app.isShuttingDown()).toBe(true);
   });
 });
+
+describe('metrics', () => {
+  it('serves Prometheus metrics: requests by route template and status, process figures', async () => {
+    const { app } = build();
+    app.get('/places/:id', async () => ({ ok: true }));
+    await app.inject('/places/0f3c2e1a');
+    await app.inject('/places/9b7d4c2e');
+    await app.inject('/no/such/route');
+    const res = await app.inject('/metrics');
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^text\/plain/);
+    const text = res.body;
+    expect(text).toMatch(
+      /http_request_duration_seconds_count\{method="GET",route="\/places\/:id",status="200"\} [2-9]/,
+    );
+    expect(text).toContain('route="unmatched",status="404"');
+    expect(text).not.toContain('0f3c2e1a'); // the template, never the raw URL
+    expect(text).not.toContain('route="/metrics"'); // scrapes are not counted
+    expect(text).toContain('process_resident_memory_bytes');
+    expect(text).toContain('nodejs_eventloop_lag_seconds');
+  });
+});

@@ -4,6 +4,7 @@
 import { Link, NavLink, useLocation } from 'react-router';
 import { useSession } from '../features/auth/index.ts';
 import { ThemeToggle } from './ThemeToggle.tsx';
+import { isAdmin } from '@heatmap/contracts/roles';
 
 export function Brand() {
   return (
@@ -30,7 +31,7 @@ export function SiteNav() {
         <>
           <NavLink to="/places">Places</NavLink>
           <NavLink to="/history">History</NavLink>
-          {auth.user.role === 'admin' && <NavLink to="/admin">Admin</NavLink>}
+          {isAdmin(auth.user.role) && <NavLink to="/admin">Admin</NavLink>}
           <NavLink to="/account">{auth.user.displayName ?? 'Account'}</NavLink>
         </>
       )}

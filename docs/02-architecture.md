@@ -13,7 +13,9 @@ database and broker are not counted as business services.
 | `places` | Addresses: geocoding with cache, saved places, search history | `places` | calls a geocoder and `transit-data` (`GET /cities`); consumes `accessibility.calculation.completed.v1`, `identity.user.deleted.v1` |
 
 Supporting components: `gateway` (single public entry point), `web` (frontend), PostgreSQL,
-RabbitMQ, Redis, OSRM (one instance per city), Jaeger.
+RabbitMQ, Redis, OSRM (an own instance per city where built, otherwise the public demo server; set
+per city by the admin), Jaeger. Cities are not fixed: an admin adds them (boundary from
+OpenStreetMap), and `accessibility` serves every enabled city of `transit-data`.
 
 ### Why this split
 
@@ -46,6 +48,7 @@ flowchart LR
   gw --> acc[accessibility]
   gw --> plc[places]
   gw -.rate counters.-> redis[(Redis)]
+  trn & acc & plc -.hot answers.-> redis
   gw -.JWKS.-> idn
 
   acc -->|internal REST| trn
@@ -175,6 +178,7 @@ A thin Fastify application: no business logic, no database.
 | Database overload | No free connection, statement timeout or a closed connection: `503 /problems/database-busy` with `Retry-After` instead of 500 (`packages/common/src/db.ts`, `server.ts`); a connection closed during a transaction does not end the process. |
 | After commit | Event handlers change memory only after their transaction is committed (`afterCommit` of the consumer). |
 | Fallback | Geocoder down: answer from `geocode_cache`, even from an expired entry; `503 /problems/geocoder-unavailable` only when nothing is cached. OSRM down: calculation fails with a clear error instead of showing wrong car times; cached maps keep working. New timetable fails to load: keep serving the previous snapshot. A city whose timetable could not be loaded at start-up (for example `transit-data` was not up yet) is retried every `TIMETABLE_RETRY_MS`; readiness stays `503` until one city is loaded. |
+| Cache | Redis, read-through, a key prefix per service (`docs/06-runtime.md#caches`): the city list (transit-data, 5 min, cleared on feed activation and city changes), the legend (1 h) and finished maps (until they expire) in accessibility, geocoder answers in places (1 day, the query hashed). Redis down or unset: answers are computed and the lookup counts as `error` in `cache_requests_total`. |
 | Transactional outbox | A state change and its event are written in one database transaction (with the request's correlation id and `traceparent`); a publisher loop sends unpublished rows with publisher confirms and marks them in the same transaction; rows that violate the contract are never sent. |
 | Idempotent consumer | `processed_messages` table: message id inserted in the same transaction as the effect; duplicates are acknowledged and skipped. |
 | Dead-letter queue | Malformed or contract-violating messages at once, failing handlers after 5 attempts (counted by the consumer in `x-retry-count`), crashing consumers after the quorum queue's delivery limit: all go through `heatmap.dlx` to `heatmap.dlq`; logged at error level. |
@@ -223,7 +227,7 @@ there is budget: RDS for PostgreSQL, ECS Fargate per service.
 | # | Decision | Reason | Alternative kept in mind |
 | --- | --- | --- | --- |
 | D1 | One PostgreSQL instance, schema + role per service | Real isolation (privileges) at the cost of one container; separate instances add cost without adding evidence | Database per service if a service needs different tuning |
-| D2 | SQL-first migrations (node-pg-migrate, `.sql` files) and Kysely instead of an ORM-managed schema | Roles, triggers, procedures, PostGIS types and masked views must be written in SQL anyway; one source of truth | Prisma with `db pull` for the client only |
+| D2 | SQL-first migrations (node-pg-migrate, `.sql` files); queries through Drizzle ORM (changed from Kysely on 2026-12-01), whose table definitions in `repositories/schema.ts` mirror the migrations and are checked against the database by a test; all SQL in `repositories/` | Roles, triggers, procedures, PostGIS types and masked views must be written in SQL anyway, so the migrations stay the one source of the schema; the ORM gives typed queries, and Drizzle does not need to own the schema to do so. Heavy statements (GTFS promotion, artifacts) remain SQL called from the repositories | Prisma with `db pull` for the client only |
 | D3 | Fastify | Schema validation, pino logging and request ids are built in; close to Express in style | Express 5 |
 | D4 | RabbitMQ | Topic routing, dead-lettering and per-message acknowledgements fit low-volume business events; AsyncAPI has AMQP bindings | NATS JetStream |
 | D5 | RAPTOR implemented in TypeScript, timetable in typed arrays | One language across the project; city-size timetables fit in memory | Rust/Go worker if p95 target is missed |

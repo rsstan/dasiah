@@ -28,6 +28,8 @@ x-common-env: &common-env
   LOG_LEVEL: ${LOG_LEVEL:-info}
   OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
   AMQP_URL: amqp://${RABBITMQ_USER:-heatmap}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+  # Rate limits (gateway) and caches of hot answers (transit-data, accessibility, places: B.6).
+  REDIS_URL: redis://redis:6379
 
 services:
   postgres:
@@ -236,12 +238,17 @@ services:
       PORT: '3003'
       DATABASE_URL: postgres://svc_accessibility:${DB_PASSWORD_SVC_ACCESSIBILITY}@postgres:5432/${POSTGRES_DB:-heatmap}
       TRANSIT_URL: http://transit-data:3002
-      CITIES: waw,vno
-      OSRM_URL_WAW: ${CONTAINER_OSRM_URL_WAW:-http://osrm-stub:5000}
-      OSRM_URL_VNO: ${CONTAINER_OSRM_URL_VNO:-http://osrm-stub:5000}
-      # Pacing towards OSRM; for the public demo server (one request per second) 1 and 1000.
+      # Every enabled city of transit-data is served (cities are added by the admin).
+      # Car routing (services/accessibility/src/car/routing.ts): own servers per city, then the
+      # default server; unset here = the straight-line stand-in for all, so it works offline.
+      # `-` (not `:-`): a value set to empty stays empty (no own server / no default server).
+      OSRM_URLS: ${CONTAINER_OSRM_URLS-waw=http://osrm-stub:5000}
+      OSRM_DEFAULT_URL: ${CONTAINER_OSRM_DEFAULT_URL-http://osrm-stub:5000}
+      # Pacing: own servers, and the default one (the public demo server: 1 and 1000).
       OSRM_PARALLEL: ${CONTAINER_OSRM_PARALLEL:-4}
       OSRM_MIN_INTERVAL_MS: ${CONTAINER_OSRM_MIN_INTERVAL_MS:-0}
+      OSRM_DEFAULT_PARALLEL: ${CONTAINER_OSRM_DEFAULT_PARALLEL:-4}
+      OSRM_DEFAULT_MIN_INTERVAL_MS: ${CONTAINER_OSRM_DEFAULT_MIN_INTERVAL_MS:-0}
       TIMETABLE_RETRY_MS: '10000'
       TRUST_PROXY: 'true'
     depends_on:

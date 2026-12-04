@@ -1,14 +1,28 @@
 // HTTP routes of accessibility; schemas come from contracts/openapi/accessibility.yaml.
 import { gzipSync } from 'node:zlib';
-import { ConflictError, currentContext, routeSchema, type FastifyInstance } from '@heatmap/common';
-import { openApiDocuments } from '@heatmap/contracts';
+import { ConflictError, currentContext, ForbiddenError, routeSchema, type FastifyInstance } from '@heatmap/common';
+import { isAdmin, openApiDocuments } from '@heatmap/contracts';
 import type { CalculationService } from '../calculation/calculations.ts';
 import type { CalculationInput } from '../calculation/request.ts';
 import type { AppContext } from '../context.ts';
+import { findLegend, findResults } from '../repositories/results.ts';
+import { PROBLEM } from '../problems.ts';
 
 const contract = (method: string, path: string) => routeSchema(openApiDocuments.accessibility, method, path);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Admin routes are guarded by the gateway too; this check keeps a direct call from working. */
+function requireAdmin(): void {
+  if (!isAdmin(currentContext()?.userRole)) {
+    throw new ForbiddenError('Administrators only.', { type: '/problems/admin-only' });
+  }
+}
+
+/** Legend classes are reference data: they change only with a migration or the reference seed. */
+export const LEGEND_CACHE = { name: 'legend', ttlS: 3_600 } as const;
+/** The cells of a finished map (about 5 000; the heaviest read of the service). */
+export const RESULTS_CACHE = { name: 'results', ttlS: 86_400 } as const;
 
 const toNumber = (v: string | null): number | null => (v === null ? null : Number(v));
 
@@ -18,18 +32,18 @@ export async function registerRoutes(
   calculations: CalculationService,
 ): Promise<void> {
   app.get('/legend', { schema: contract('get', '/legend') }, async (_req, reply) => {
-    const rows = await ctx.db.selectFrom('accessibility.ratio_classes').selectAll().orderBy('sort_order').execute();
-    reply.header('cache-control', 'public, max-age=3600');
-    return {
-      items: rows.map((r) => ({
+    const items = await ctx.cache.getOrLoad(LEGEND_CACHE, 'all', async () =>
+      (await findLegend(ctx.db)).map((r) => ({
         code: r.code,
         label: r.label,
-        minRatio: toNumber(r.min_ratio),
-        maxRatio: toNumber(r.max_ratio),
+        minRatio: toNumber(r.minRatio),
+        maxRatio: toNumber(r.maxRatio),
         color: r.color,
-        sortOrder: r.sort_order,
+        sortOrder: r.sortOrder,
       })),
-    };
+    );
+    reply.header('cache-control', 'public, max-age=3600');
+    return { items };
   });
 
   app.post('/calculations', { schema: contract('post', '/calculations') }, async (req, reply) => {
@@ -60,25 +74,24 @@ export async function registerRoutes(
     const { id } = req.params as { id: string };
     const calculation = await calculations.get(id);
     if (calculation.status !== 'done') {
-      throw new ConflictError(`The calculation is ${calculation.status}.`, { type: '/problems/calculation-not-done' });
+      throw new ConflictError(`The calculation is ${calculation.status}.`, { type: PROBLEM.calculationNotDone });
     }
-    const rows = await ctx.db
-      .selectFrom('accessibility.v_calculation_results')
-      .select(['h3_index', 'transit_s', 'car_s', 'ratio', 'class_code'])
-      .where('calculation_id', '=', id)
-      .orderBy('h3_index')
-      .execute();
-    const snapshot = ctx.timetables.current(calculation.cityCode);
-    const body = JSON.stringify({
-      calculationId: id,
-      resolution: snapshot?.cells.resolution ?? 9,
-      cells: rows.map((r) => ({
-        h3: r.h3_index,
-        transitS: r.transit_s,
-        carS: r.car_s,
-        ratio: toNumber(r.ratio),
-        class: r.class_code,
-      })),
+    // A finished map never changes: kept until the calculation expires (purged then).
+    const ttlS = Math.min(86_400, (Date.parse(calculation.expiresAt) - Date.now()) / 1000);
+    const body = await ctx.cache.getOrLoad({ ...RESULTS_CACHE, ttlS }, id, async () => {
+      const rows = await findResults(ctx.db, id);
+      const snapshot = ctx.timetables.current(calculation.cityCode);
+      return JSON.stringify({
+        calculationId: id,
+        resolution: snapshot?.cells.resolution ?? 9,
+        cells: rows.map((r) => ({
+          h3: r.h3Index,
+          transitS: r.transitS,
+          carS: r.carS,
+          ratio: toNumber(r.ratio),
+          class: r.classCode,
+        })),
+      });
     });
     reply
       .type('application/json')
@@ -89,4 +102,25 @@ export async function registerRoutes(
     }
     return reply.send(body);
   });
+
+  app.get('/admin/car-routing', { schema: contract('get', '/admin/car-routing') }, async () => {
+    requireAdmin();
+    const cities = await ctx.cities.refresh().catch(() => ctx.cities.known() ?? []);
+    return { items: await ctx.carRouting.list(cities) };
+  });
+
+  app.put('/admin/car-routing/:cityCode', { schema: contract('put', '/admin/car-routing/{cityCode}') }, async (req) => {
+    requireAdmin();
+    const { cityCode } = req.params as { cityCode: string };
+    return ctx.carRouting.set(cityCode, (req.body as { osrmUrl: string }).osrmUrl);
+  });
+
+  app.delete(
+    '/admin/car-routing/:cityCode',
+    { schema: contract('delete', '/admin/car-routing/{cityCode}') },
+    async (req) => {
+      requireAdmin();
+      return ctx.carRouting.reset((req.params as { cityCode: string }).cityCode);
+    },
+  );
 }

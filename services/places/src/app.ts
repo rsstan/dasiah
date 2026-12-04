@@ -4,6 +4,8 @@
 import {
   assertServiceRole,
   Broker,
+  Cache,
+  createDatabase,
   createPool,
   createServer,
   EventConsumer,
@@ -44,13 +46,14 @@ export async function createService(config: Config, logger: Logger, geocoder?: G
   const ctx: AppContext = {
     config,
     logger,
-    pool,
+    db: createDatabase(pool),
     geocoder:
       geocoder ??
       (config.GEOCODER_PROVIDER === 'nominatim'
         ? new NominatimGeocoder(config.GEOCODER_URL, logger, options)
         : new PhotonGeocoder(config.GEOCODER_URL, logger, options)),
     cities: new CityDirectory(config.TRANSIT_URL, logger),
+    cache: Cache.create({ url: config.REDIS_URL, prefix: SERVICE, logger }),
   };
 
   const broker = new Broker({ url: config.AMQP_URL, service: SERVICE, logger });
@@ -75,6 +78,7 @@ export async function createService(config: Config, logger: Logger, geocoder?: G
     await consumer.stop();
     await broker.close();
     await pool.end();
+    await ctx.cache.close();
   });
   return { app, ctx };
 }

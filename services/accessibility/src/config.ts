@@ -1,35 +1,67 @@
 // Environment of the accessibility service, validated at start-up (the process stops on any problem).
 import { availableParallelism } from 'node:os';
-import { baseConfigSchema, databaseConfigSchema, loadConfig, messagingConfigSchema, z } from '@heatmap/common';
+import {
+  baseConfigSchema,
+  cacheConfigSchema,
+  databaseConfigSchema,
+  loadConfig,
+  messagingConfigSchema,
+  z,
+} from '@heatmap/common';
 
 const httpUrl = z.url({ protocol: /^https?$/ });
 
 export const configSchema = baseConfigSchema
   .extend(databaseConfigSchema.shape)
   .extend(messagingConfigSchema.shape)
+  .extend(cacheConfigSchema.shape)
   .extend({
     TRANSIT_URL: httpUrl,
-    /** Cities whose timetables are loaded (comma-separated codes). */
+    /**
+     * Limit to these cities (comma-separated codes); empty = every enabled city of transit-data,
+     * including the ones an admin adds later.
+     */
     CITIES: z
       .string()
-      .default('waw,vno')
+      .default('')
       .transform((v) =>
         v
           .split(',')
           .map((c) => c.trim())
           .filter((c) => c !== ''),
       )
-      .pipe(z.array(z.string().regex(/^[a-z]{3}$/)).min(1)),
+      .pipe(z.array(z.string().regex(/^[a-z]{3}$/))),
     /** Timetables of single dates kept in memory (per city and feed version), least recently used out. */
     TIMETABLE_CACHE_SIZE: z.coerce.number().int().min(1).default(6),
     TRANSIT_TIMEOUT_MS: z.coerce.number().int().min(100).default(30_000),
-    /** OSRM per city; a city without one cannot compute maps. */
-    OSRM_URL_WAW: httpUrl.optional(),
-    OSRM_URL_VNO: httpUrl.optional(),
+    /** Own OSRM servers per city: `waw=http://osrm-waw:5000,vno=...` (car/routing.ts for the order). */
+    OSRM_URLS: z
+      .string()
+      .default('')
+      .transform((v, ctx) => {
+        const urls: Record<string, string> = {};
+        for (const pair of v
+          .split(',')
+          .map((p) => p.trim())
+          .filter((p) => p !== '')) {
+          const match = /^([a-z]{3})=(https?:\/\/\S+)$/.exec(pair);
+          if (match?.[1] === undefined || match[2] === undefined) {
+            ctx.addIssue({ code: 'custom', message: 'city=url pairs, e.g. waw=http://osrm-waw:5000' });
+            return z.NEVER;
+          }
+          urls[match[1]] = match[2];
+        }
+        return urls;
+      }),
+    /** For cities without their own server, e.g. https://router.project-osrm.org; unset = none. */
+    OSRM_DEFAULT_URL: z.preprocess((v) => (v === '' ? undefined : v), httpUrl.optional()),
+    /** Pacing towards the default (public) server: one request at a time, one per second. */
+    OSRM_DEFAULT_PARALLEL: z.coerce.number().int().min(1).default(1),
+    OSRM_DEFAULT_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(1_000),
     OSRM_TIMEOUT_MS: z.coerce.number().int().min(100).default(10_000),
     OSRM_CHUNK_SIZE: z.coerce.number().int().min(1).max(1_000).default(500),
     OSRM_PARALLEL: z.coerce.number().int().min(1).default(4),
-    /** Minimum gap between OSRM requests per city; 1000 for the public demo server. */
+    /** Minimum gap between requests to an own OSRM server, per city. */
     OSRM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(0),
     /** car_s = round(duration x factor) + overhead (docs/05-algorithms.md#7). */
     CAR_TIME_FACTOR: z.coerce.number().min(0.1).max(5).default(1),

@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@heatmap/common": "workspace:*",
-    "@heatmap/contracts": "workspace:*"
+    "@heatmap/contracts": "workspace:*",
+    "drizzle-orm": "0.45.4"
   },
   "devDependencies": {
     "@heatmap/testing": "workspace:*",

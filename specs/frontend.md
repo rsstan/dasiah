@@ -111,8 +111,9 @@ Evidence and status of every requirement:
 | Saved places (protected) | [/places](https://dasiah.app/places) | Without signing in it leads to sign-in and back |
 | 404 | [/no/such/page](https://dasiah.app/no/such/page) | Not-found page |
 
-Warsaw uses the real timetable and real roads (own OSRM); Vilnius has no timetable yet. Address
-search may still be a stand-in there: choose the start point by a click on the map.
+Warsaw uses the real timetable and real roads (own OSRM). Other cities are added by the
+administrator on the Admin page (Cities): found by name, boundary checked on a small map, then
+their feed source and car routing.
 
 ## At a glance
 
@@ -365,7 +366,8 @@ the access token, parses JSON, turns problem responses into `ApiError` (status, 
 field errors, `Retry-After`, correlation id) and, on a 401 with a token, refreshes the session
 once and retries. Types come from [models/types.ts](../apps/web/src/models/types.ts), generated
 from [contracts/openapi/gateway.yaml](../contracts/openapi/gateway.yaml); every endpoint is
-described in [docs/04-contracts.md](../docs/04-contracts.md).
+described in [docs/04-contracts.md](../docs/04-contracts.md) and can be tried in Swagger UI at
+[dasiah.app/api/docs](https://dasiah.app/api/docs).
 
 | Method and path | Used by | Request → response |
 | --- | --- | --- |

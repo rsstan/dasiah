@@ -3,8 +3,9 @@
 // HTTP server. Used by main.ts, the CLI and the integration tests.
 import {
   assertServiceRole,
+  Cache,
   Broker,
-  createKysely,
+  createDatabase,
   createPool,
   createServer,
   OutboxPublisher,
@@ -16,9 +17,9 @@ import type { Config } from './config.ts';
 import type { AppContext } from './context.ts';
 import { registerRoutes } from './http/routes.ts';
 import { Importer } from './import/importer.ts';
-import type { TransitDb } from './repositories/schema.ts';
 import { FsStorage } from './storage.ts';
 import { ArtifactStore } from './timetable/artifacts.ts';
+import { BoundarySearch } from './boundaries/nominatim.ts';
 
 export const SERVICE = 'transit-data';
 export const SCHEMA = 'transit';
@@ -54,9 +55,11 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     config,
     logger,
     pool,
-    db: createKysely<TransitDb>(pool),
+    db: createDatabase(pool),
     outbox,
     storage: new FsStorage(config.STORAGE_PATH),
+    cache: Cache.create({ url: config.REDIS_URL, prefix: SERVICE, logger }),
+    boundaries: new BoundarySearch(config.BOUNDARY_SEARCH_URL, logger, config.BOUNDARY_SEARCH_TIMEOUT_MS),
   };
   // Imports have connections of their own, without the time limits of a request: a city-size feed
   // takes many minutes and must neither be cut off nor take connections from the API.
@@ -67,7 +70,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     statementTimeoutMs: config.IMPORT_STATEMENT_TIMEOUT_MS,
     connectTimeoutMs: 120_000,
   });
-  const importer = new Importer({ ...ctx, pool: importPool, db: createKysely<TransitDb>(importPool) });
+  const importer = new Importer({ ...ctx, pool: importPool, db: createDatabase(importPool) });
   const interrupted = await importer.failInterrupted();
   if (interrupted > 0) {
     logger.warn({ feed_versions: interrupted }, 'imports interrupted by a restart marked failed');
@@ -85,6 +88,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     await outbox.stop();
     await broker.close();
     await importPool.end();
+    await ctx.cache.close();
     await pool.end();
   });
   return { app, ctx, importer, artifacts };

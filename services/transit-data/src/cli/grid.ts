@@ -8,11 +8,10 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { assertServiceRole, createKysely, createLogger, createPool, transaction } from '@heatmap/common';
+import { assertServiceRole, createDatabase, createLogger, createPool, transaction } from '@heatmap/common';
 import { loadServiceConfig } from '../config.ts';
 import { gridCells, type GeoJsonPolygon } from '../domain/grid.ts';
 import { findCity, loadedFeedVersions, rebuildHexStopAccess, replaceGrid } from '../repositories/cities.ts';
-import type { TransitDb } from '../repositories/schema.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../../..');
 
@@ -35,7 +34,7 @@ export async function gridCommand(args: string[], env: NodeJS.ProcessEnv = proce
   });
   try {
     await assertServiceRole(pool);
-    const db = createKysely<TransitDb>(pool);
+    const db = createDatabase(pool);
     const city = await findCity(db, code);
     if (city === undefined) {
       throw new Error(`unknown city ${code}`);

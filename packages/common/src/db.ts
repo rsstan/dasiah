@@ -1,7 +1,10 @@
 // PostgreSQL access for services: one pool per service, a statement timeout on every
-// connection, a start-up guard against privileged roles, Kysely on top, and a transaction
-// helper that records the correlation id for the outbox.
-import { Kysely, PostgresDialect, sql, type Transaction } from 'kysely';
+// connection, a start-up guard against privileged roles, Drizzle ORM on top (the SQL migrations
+// stay the source of the schema; services describe their tables for Drizzle), and transaction
+// helpers that record the correlation id for the outbox.
+import { sql } from 'drizzle-orm';
+import { drizzle, type NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
+import type { PgDatabase } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { currentCorrelationId } from './context.ts';
 import { injectTraceHeaders } from './tracing.ts';
@@ -47,20 +50,44 @@ export function createPool({
   return pool;
 }
 
+/** The parts of a PostgreSQL error that callers decide on. */
+export interface DatabaseErrorInfo {
+  /** SQLSTATE, e.g. 23505 (unique violation). */
+  readonly code: string;
+  readonly constraint: string | undefined;
+  readonly message: string;
+}
+
+/**
+ * The PostgreSQL error behind `error`, also when Drizzle wrapped it (DrizzleQueryError keeps the
+ * driver's error as its cause); undefined for anything else.
+ */
+export function databaseError(error: unknown): DatabaseErrorInfo | undefined {
+  for (let e: unknown = error, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
+    const { code, constraint } = e as { code?: unknown; constraint?: unknown };
+    if (typeof code === 'string' && /^[0-9A-Z]{5}$/.test(code)) {
+      return { code, constraint: typeof constraint === 'string' ? constraint : undefined, message: e.message };
+    }
+  }
+  return undefined;
+}
+
 /** SQLSTATEs of "not now": cancelled by a timeout, too many connections, server going down or starting. */
 const OVERLOAD_CODES = new Set(['57014', '25P03', '53300', '57P01', '57P02', '57P03']);
 
 /** Whether an error means that the database cannot answer at the moment (a retry may work). */
 export function isDatabaseOverload(error: unknown): boolean {
-  if (!(error instanceof Error)) {
-    return false;
+  const code = databaseError(error)?.code;
+  if (code !== undefined) {
+    return OVERLOAD_CODES.has(code);
   }
-  const { code } = error as { code?: unknown };
   // pg-pool reports a connection that did not become free in time without a code.
-  return (
-    (typeof code === 'string' && OVERLOAD_CODES.has(code)) ||
-    /^timeout exceeded when trying to connect|^Connection terminated/.test(error.message)
-  );
+  for (let e: unknown = error, depth = 0; e instanceof Error && depth < 5; e = e.cause, depth++) {
+    if (/^timeout exceeded when trying to connect|^Connection terminated/.test(e.message)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export class UnsafeDatabaseRoleError extends Error {
@@ -109,8 +136,20 @@ export async function pingDatabase(pool: pg.Pool): Promise<void> {
   await pool.query('SELECT 1');
 }
 
-export function createKysely<DB>(pool: pg.Pool): Kysely<DB> {
-  return new Kysely<DB>({ dialect: new PostgresDialect({ pool }) });
+/**
+ * A Drizzle database or a transaction of it: repositories take this, so the same function runs
+ * alone or inside a caller's transaction.
+ */
+export type Database = PgDatabase<NodePgQueryResultHKT>;
+
+/** Drizzle over the service's pool. */
+export function createDatabase(pool: pg.Pool): Database {
+  return drizzle({ client: pool });
+}
+
+/** Drizzle over one connection, e.g. the transaction an event consumer hands to its handler. */
+export function databaseOf(client: pg.PoolClient): Database {
+  return drizzle({ client });
 }
 
 function traceSettings(): { correlationId: string; traceparent: string } {
@@ -118,18 +157,18 @@ function traceSettings(): { correlationId: string; traceparent: string } {
 }
 
 /**
- * Kysely transaction that, like withTransaction, records the correlation id and trace context
- * in `app.correlation_id` / `app.traceparent` for the outbox.
+ * Drizzle transaction that, like withTransaction, records the correlation id and trace context in
+ * `app.correlation_id` / `app.traceparent` for the outbox.
  */
-export async function transaction<DB, T>(db: Kysely<DB>, fn: (trx: Transaction<DB>) => Promise<T>): Promise<T> {
-  return db.transaction().execute(async (trx) => {
+export async function transaction<T>(db: Database, fn: (tx: Database) => Promise<T>): Promise<T> {
+  return db.transaction(async (tx) => {
     const { correlationId, traceparent } = traceSettings();
     if (correlationId !== '' || traceparent !== '') {
-      await sql`SELECT set_config('app.correlation_id', ${correlationId}, true), set_config('app.traceparent', ${traceparent}, true)`.execute(
-        trx,
+      await tx.execute(
+        sql`SELECT set_config('app.correlation_id', ${correlationId}, true), set_config('app.traceparent', ${traceparent}, true)`,
       );
     }
-    return fn(trx);
+    return fn(tx);
   });
 }
 

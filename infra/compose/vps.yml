@@ -24,16 +24,26 @@ services:
   osrm-vno:
     ports: !reset []
     restart: unless-stopped
+  # No stand-ins on the server: real car routing (own OSRM or the public demo server) and a real
+  # geocoder. The profile `stubs` is never started here.
   osrm-stub:
-    restart: unless-stopped
+    profiles: !override [stubs]
   geocoder-stub:
-    restart: unless-stopped
+    profiles: !override [stubs]
   gateway:
+    ports: !reset []
+  # Monitoring (profile monitoring, Terraform `monitoring`): inside the Compose network only.
+  prometheus:
+    ports: !reset []
+  grafana:
+    ports: !reset []
+  alertmanager:
     ports: !reset []
   web:
     environment:
       # A domain (example.org) makes Caddy obtain a TLS certificate; empty serves plain HTTP on :80.
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+      GRAFANA_SITE_ADDRESS: ${GRAFANA_SITE_ADDRESS:-http://grafana.localhost}
     ports: !override
       - '80:80'
       - '443:443'

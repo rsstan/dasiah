@@ -9,7 +9,7 @@
 | `rabbitmq` | `rabbitmq:*-management` | 5672, 15672 | Exchanges, queues and DLX are declared by the services from the topology in `contracts/asyncapi` |
 | `redis` | `redis:*-alpine` | 6379 | Gateway rate limits only |
 | `osrm-waw`, `osrm-vno` | `ghcr.io/project-osrm/osrm-backend:v26.4.0` | 5001, 5002 | Profile `osrm`. Data prepared by `infra/osrm/build.sh <city>` (Geofabrik extract, MLD) into `infra/osrm/data/<city>`; without data use the stub |
-| `osrm-stub`, `geocoder-stub` | `heatmap/tools` (repo) | – | Profile `full`: car times as straight line x 1.4 at 36 km/h + 60 s; Photon-compatible testville addresses. Replaced by real ones with `CONTAINER_OSRM_URL_WAW`, `CONTAINER_OSRM_URL_VNO`, `CONTAINER_GEOCODER_URL` |
+| `osrm-stub`, `geocoder-stub` | `heatmap/tools` (repo) | – | Profile `full`: car times as straight line x 1.4 at 36 km/h + 60 s; Photon-compatible testville addresses. Replaced by real ones with `CONTAINER_OSRM_URLS`, `CONTAINER_OSRM_DEFAULT_URL`, `CONTAINER_GEOCODER_URL`; never started on the VPS |
 | `jaeger` | `jaegertracing/jaeger` (v2) | 16686, 4318 | OTLP HTTP in, UI out |
 | `identity`, `transit-data`, `accessibility`, `places` | `heatmap/<name>` (repo) | 3001–3004 | Not published to the host; `transit-data` keeps raw feeds and artifacts in the volume `transitstorage` |
 | `gateway` | `heatmap/gateway` (repo) | 8080 (`GATEWAY_PORT`) | The only published API port; behind `web` it trusts `X-Forwarded-For` |
@@ -77,10 +77,10 @@ Environment variables, validated at start with a schema; `.env.example` lists al
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | all | Jaeger OTLP endpoint |
 | `JWT_PRIVATE_KEY` (Ed25519, PKCS#8 PEM, `\n`-escaped), `JWT_KEY_ID`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TTL_S`, `REFRESH_TTL_S`, `REFRESH_REUSE_GRACE_S` (default 30), `COOKIE_SECURE`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_WINDOW_S`, `TRUST_PROXY` | identity | Token signing (EdDSA), refresh cookie, lockout after repeated failed sign-ins |
 | `IDENTITY_URL`, `TRANSIT_URL`, `ACCESSIBILITY_URL`, `PLACES_URL`, `REDIS_URL`, `WEB_ORIGIN` (comma-separated), `JWT_ISSUER`, `JWT_AUDIENCE`, `UPSTREAM_TIMEOUT_MS`, `ACCESSIBILITY_TIMEOUT_MS`, `BREAKER_THRESHOLD`, `BREAKER_HALF_OPEN_MS`, `RATE_LIMIT_WINDOW_S`, `BODY_LIMIT_BYTES`, `TRUST_PROXY` | gateway | Upstreams, token checks, limits store, CORS, resilience |
-| `TRANSIT_URL`, `TRANSIT_TIMEOUT_MS`, `CITIES` (default `waw,vno`), `TIMETABLE_CACHE_SIZE`, `OSRM_URL_WAW`, `OSRM_URL_VNO`, `ALGO_VERSION`, `MAX_PARALLEL_CALCS`, `CAR_TIME_FACTOR`, `CAR_OVERHEAD_S`, `OSRM_TIMEOUT_MS`, `OSRM_CHUNK_SIZE`, `OSRM_PARALLEL`, `OSRM_MIN_INTERVAL_MS` (pacing, 1000 for the public demo server), `MAX_QUEUED_CALCS`, `PURGE_INTERVAL_MS`, `TIMETABLE_RETRY_MS` (default 30 s) | accessibility | Upstreams, timetables in memory, method parameters |
-| `TRANSIT_URL`, `GEOCODER_PROVIDER` (`photon` default, `nominatim`), `GEOCODER_URL`, `GEOCODER_MIN_INTERVAL_MS` (default 1000), `GEOCODER_TIMEOUT_MS`, `GEOCODE_CACHE_TTL_S` (default 30 days), `TRUST_PROXY` | places | City bounding boxes, geocoder selection, throttling and cache lifetime |
+| `TRANSIT_URL`, `REDIS_URL` (cache, optional), `TRANSIT_TIMEOUT_MS`, `CITIES` (default empty = every enabled city of transit-data), `TIMETABLE_CACHE_SIZE`, `OSRM_URLS` (`city=url` pairs, own servers), `OSRM_DEFAULT_URL` (other cities), `OSRM_DEFAULT_PARALLEL`, `OSRM_DEFAULT_MIN_INTERVAL_MS` (1 and 1000: public server), `ALGO_VERSION`, `MAX_PARALLEL_CALCS`, `CAR_TIME_FACTOR`, `CAR_OVERHEAD_S`, `OSRM_TIMEOUT_MS`, `OSRM_CHUNK_SIZE`, `OSRM_PARALLEL`, `OSRM_MIN_INTERVAL_MS` (pacing towards own servers), `MAX_QUEUED_CALCS`, `PURGE_INTERVAL_MS`, `TIMETABLE_RETRY_MS` (default 30 s) | accessibility | Upstreams, timetables in memory, method parameters |
+| `TRANSIT_URL`, `REDIS_URL` (cache, optional), `GEOCODER_PROVIDER` (`photon` default, `nominatim`), `GEOCODER_URL`, `GEOCODER_MIN_INTERVAL_MS` (default 1000), `GEOCODER_TIMEOUT_MS`, `GEOCODE_CACHE_TTL_S` (default 30 days), `TRUST_PROXY` | places | City bounding boxes, geocoder selection, throttling and cache lifetime |
 | `GATEWAY_URL` (dev server only), `VITE_MAP_STYLE_URL`, `VITE_MAP_STYLE_URL_DARK` (basemap styles of the light and the dark theme; default OpenFreeMap Positron and Dark, must credit OpenStreetMap) | web | API target and basemap |
-| `STORAGE_DRIVER` (`fs`; `s3` in phase 10), `STORAGE_PATH` or `S3_BUCKET`, `DOWNLOAD_TIMEOUT_MS`, `MAX_DOWNLOAD_BYTES`, `IMPORT_STATEMENT_TIMEOUT_MS`, `MAX_STOPS_OUTSIDE_SHARE` | transit-data | Raw GTFS and artifacts; import limits, all off by default |
+| `STORAGE_DRIVER` (`fs`; `s3` in phase 10), `STORAGE_PATH` or `S3_BUCKET`, `DOWNLOAD_TIMEOUT_MS`, `MAX_DOWNLOAD_BYTES`, `IMPORT_STATEMENT_TIMEOUT_MS`, `MAX_STOPS_OUTSIDE_SHARE`, `REDIS_URL` (cache, optional), `BOUNDARY_SEARCH_URL` (Nominatim, default the public one), `BOUNDARY_SEARCH_TIMEOUT_MS`, `MAX_GRID_CELLS` (default 30 000) | transit-data | Raw GTFS and artifacts; import limits, all off by default |
 
 ## Platform package (`packages/common`, `@heatmap/common`)
 
@@ -92,7 +92,7 @@ Environment variables, validated at start with a schema; `.env.example` lists al
 | `tracing`, `otel-register` | OpenTelemetry SDK (HTTP, fetch, pg), OTLP export, `withSpan`, trace headers for messages |
 | `server` | `createServer` (correlation id, context, request log, problem+json, health, readiness checks, 503 while draining) and `runServer` (SIGTERM/SIGINT shutdown with timeout) |
 | `errors` | `ValidationError` 400, `UnauthorizedError` 401, `ForbiddenError` 403, `NotFoundError` 404, `ConflictError` 409, `UnprocessableError` 422, `TooManyRequestsError` 429, `ServiceUnavailableError` 503, `UpstreamError` 502 |
-| `db` | `createPool` (statement timeout), `assertServiceRole` (refuses superuser, `app_admin` and its members, CREATEROLE/CREATEDB/BYPASSRLS), `createKysely`, `withTransaction` (sets `app.correlation_id`), `pingDatabase` |
+| `db` | `createPool` (statement timeout), `assertServiceRole` (refuses superuser, `app_admin` and its members, CREATEROLE/CREATEDB/BYPASSRLS), `createDatabase` (Drizzle), `transaction` / `withTransaction` (set `app.correlation_id` and `app.traceparent`), `databaseError` (the PostgreSQL error behind a Drizzle error), `pingDatabase` |
 | `messaging` | `Broker` (connection with automatic recovery, declares the topology from `@heatmap/contracts`), `OutboxPublisher` (confirms, retention, delete-after-publish for events with a user id), `EventConsumer` (envelope validation, inbox, correlation and trace restore, retries with backoff, dead-lettering) |
 | `http-client` | `HttpClient`: per-attempt timeout, retry with backoff and jitter for GET/HEAD, circuit breaker, correlation id header |
 
@@ -107,6 +107,23 @@ New services start from `templates/service` (`pnpm new:service <name> --schema <
 only starts it; config
 with database and broker, `assertServiceRole`, broker with outbox publisher and consumer,
 readiness checks for database and broker, shutdown order (consumer, outbox, broker, pool).
+
+## Caches
+
+Redis holds the rate-limit counters of the gateway and, since plan B.6, a few hot answers of the
+services (`packages/common/src/cache.ts`). Each service writes only under its own key prefix,
+as it writes only to its own schema:
+
+| Key | Service | Lifetime | Cleared |
+| --- | --- | --- | --- |
+| `transit-data:cities:enabled` | transit-data | 5 min | feed activation; a city added, renamed, hidden or shown |
+| `accessibility:legend:all` | accessibility | 1 h | (reference data; changes only with a deployment) |
+| `accessibility:results:<calculation id>` | accessibility | until the calculation expires (at most 24 h) | never needed: a finished map does not change |
+| `places:geocode:<city>:<sha256 of the query>` | places | 1 day (at most `GEOCODE_CACHE_TTL_S`) | not stored when the answer is the fallback from an expired database entry |
+
+The cache is optional: without `REDIS_URL`, or while Redis is down, every answer is computed
+(nothing fails); lookups are counted in `cache_requests_total{cache, result=hit|miss|error}` in
+the process's Prometheus registry (`packages/common/src/metrics.ts`).
 
 ## Images
 
@@ -138,6 +155,35 @@ root's development tools; it is never deployed.
   covers browser request -> gateway -> service -> PostgreSQL / OSRM / RabbitMQ -> consumer.
   Manual spans: `raptor.query`, `osrm.table.batch`, `gtfs.copy`, `gtfs.promote`.
 - **Health:** liveness and readiness endpoints; Compose healthchecks use readiness.
+- **Monitoring (optional):** the Compose profile `monitoring` in
+  `infra/compose/monitoring.yml` (decision of 2026-12-01, plan B.6a). Off by default; the
+  application runs the same without it (the services keep `/metrics` and log to stdout).
+  Locally `pnpm monitoring:up` / `pnpm monitoring:down` (Prometheus on http://127.0.0.1:9090); on
+  a VPS the Terraform variable `monitoring` (`true` starts the profile, `false` removes its
+  containers by the label `heatmap.monitoring=true` and keeps their data volumes). Contents:
+  Prometheus (15 days, at most 2 GB), node-exporter (the server), cAdvisor (the containers) and
+  Grafana with the dashboards "Services" and "Server and containers" provisioned from
+  `infra/monitoring/grafana` (B.7); Loki (7 days) and its collector Grafana Alloy with the
+  dashboard "Logs" (B.8); Alertmanager with four alert rules to Telegram and the `Watchdog` to an
+  external check (B.9; `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `ALERT_DEADMAN_URL`,
+  all optional). `pnpm monitoring:check` validates every monitoring configuration and runs the
+  unit tests of the alert rules (CI job `monitoring`).
+- **Central logs (with the profile):** Alloy reads the stdout of every container of the Compose
+  project through the Docker socket (read-only) and sends it to Loki
+  (`infra/monitoring/alloy/config.alloy`). Labels: `service` (the Compose service) and `level`;
+  `correlation_id` and `trace_id` are structured metadata of each line (searchable, not indexed).
+  In Grafana, dashboard "Logs": a correlation id shows that request in every service, in order;
+  Explore takes LogQL such as `{service="accessibility"} | correlation_id="<id>"`. The same
+  redaction applies as on stdout (no passwords, tokens, emails or addresses).
+  Grafana: locally http://127.0.0.1:3000 (user `admin`, `GRAFANA_ADMIN_PASSWORD`); on a VPS
+  `https://grafana.<domain>` through the web server (Terraform outputs `grafana_url`,
+  `grafana_password`; an A record for `grafana.<domain>` is needed). Prometheus has no public
+  address.
+- **Metrics:** every service and the gateway serve `GET /metrics` (`packages/common/src/metrics.ts`,
+  inside the network only; the gateway does not route it, the web server does not expose it):
+  `http_request_duration_seconds{method, route, status}` (route template, never the raw URL),
+  the process figures of prom-client (CPU, memory, event loop, GC), `cache_requests_total`, and in
+  accessibility `calculations_total{city, outcome}` and `calculation_duration_seconds{city}`.
 - **Evidence for the defence:** a Jaeger screenshot of one calculation trace and a log excerpt
   filtered by one `correlation_id` across three services go into `docs/evidence/`.
 

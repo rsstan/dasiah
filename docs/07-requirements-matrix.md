@@ -100,3 +100,21 @@ Plan: phase 8A in `docs/plan.md`. Status as of 2026-11-23.
 | Quality gates | Coverage and mutation thresholds, lint, types, no flaky passes | `specs/testing.md#ci-and-quality-gates` | ready |
 | Rationale, defects found, recommendations | `specs/testing.md` | Document | ready |
 | Load tests | `tests/load`, `scripts/load.sh` | `docs/evidence/load.md` | ready |
+
+## Back-End: minimum
+
+Plan: `docs/plan.md`, phase B. Rows are added as the steps are done.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| ORM | Drizzle ORM (`drizzle-orm/node-postgres`): tables in `services/*/src/repositories/schema.ts` mirror the SQL migrations (decision D2) | `tests/cross-service/src/drizzle-schema.itest.ts` compares every table and view with the database | ready |
+| Layers (routes -> use cases -> repositories) | `http/` or `app.ts` routes, `usecases/` (or `calculation/`, `import/`), `repositories/` per service; all SQL in `repositories/` | ESLint: `drizzle-orm`, `pg` and `pg-copy-streams` may be imported only in `repositories/` (`eslint.config.js`) | ready |
+| SOLID, clean code (no repeated literals, shared start-up) | `specs/backend.md#solid`; `packages/contracts/src/roles.ts`, `services/accessibility/src/problems.ts`, `packages/common/src/main.ts` (`startService`) | Document with links to the code; `main.test.ts` | ready |
+| No vulnerable packages, no paid libraries | `pnpm deps:audit` in the CI lint job; overrides in `pnpm-workspace.yaml` | `pnpm audit`: no known vulnerabilities (2026-12-01); `specs/backend.md#dependencies` | ready |
+| API documentation (Swagger / OpenAPI) | Swagger UI at `/api/docs` of the gateway (`apps/gateway/src/docs.ts`), document generated from `contracts/openapi` | https://dasiah.app/api/docs; `gateway.itest.ts`, example check in `packages/contracts/src/index.test.ts` | ready (live after the next deployment) |
+| No stubs in production | Compose override `infra/compose/vps.yml` (stand-ins only in profile `stubs`); real car routing per city (`services/accessibility/src/car/routing.ts`), cities added by the admin (`POST /admin/cities`) | `docker ps` on the server after the next deployment; `transit-data.itest.ts`, `calculations.itest.ts`, `tests/e2e/src/admin.spec.ts` | in progress (plan B.5) |
+| Caching (Redis) | `packages/common/src/cache.ts`; city list, legend, map results, geocoder answers (`docs/06-runtime.md#caches`) | `cache.itest.ts` and the service integration tests (hit, invalidation on feed activation, TTL); `cache_requests_total`; `specs/backend.md#caching` | ready |
+| Monitoring optional, switched per environment | Compose profile `monitoring` (`infra/compose/monitoring.yml`), Terraform variable `monitoring`, `infra/compose/monitoring-off.sh` | `pnpm monitoring:up` / `monitoring:down` locally; `docker compose config` with the profile off lists the same services as before | ready locally; on the VPS with the next deployment |
+| Prometheus and Grafana | `/metrics` of every service (`packages/common/src/metrics.ts`), Prometheus, node-exporter, cAdvisor, Grafana with two provisioned dashboards (`infra/monitoring`) | `server.test.ts`, `calculations.itest.ts` (metrics); dashboards on https://grafana.dasiah.app after the deployment; `specs/backend.md#monitoring` | ready locally; on the VPS with the next deployment |
+| Central logs (ELK / Loki) | Loki and Grafana Alloy in the profile `monitoring` (`infra/monitoring/loki`, `infra/monitoring/alloy`), dashboard "Logs" | A request found in every service by its correlation id (local check; on the server after the deployment); `specs/backend.md#monitoring` | ready locally; on the VPS with the next deployment |
+| Alerting (Alertmanager) | `infra/monitoring/prometheus/alerts.yml` (4 rules + Watchdog), Alertmanager to Telegram (`infra/monitoring/alertmanager`), external uptime monitor and dead man's switch (owner's accounts) | `alerts.test.yml` (promtool), `pnpm monitoring:check` in CI; a stopped service gives a Telegram message and a resolved one (local check) | ready locally; external checks by the owner |

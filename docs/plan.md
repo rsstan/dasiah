@@ -155,6 +155,41 @@ generated code and test support excluded). Back end (gateway, services, `package
 - [x] 9.4 k6 load test; rate-limit demonstration. (Done in T.7.)
 - [ ] 9.5 Security pass: dependency audit, headers, secrets scan, no personal data in logs.
 
+## Phase B — Back end (task "Backend")
+
+Checked against the requirements on 2026-12-01. Already met: Fastify, PostgreSQL, layered services,
+OpenAPI for every service, global error handler (RFC 9457 problems), structured logs with
+correlation id, production at https://dasiah.app, back-end coverage 91.9 %, Argon2id, input
+validation from the contracts, REST routes, secrets only in environment variables, microservices,
+RabbitMQ, tracing (Jaeger). Open points below; minimum first.
+
+- [x] B.1 Data access with Drizzle ORM (decision 2026-12-01): table definitions in each service mirror the SQL migrations, which stay the source of the schema; every query in `repositories/`, through Drizzle (procedures and PostGIS functions called from there); Kysely removed. Decision D2 updated.
+      Done when: no SQL outside `repositories/`; a test fails when a Drizzle table differs from the database; all suites green.
+- [x] B.2 Code quality: role names and other repeated literals as constants; city time zones from the city data instead of a table in code; shared start-up code of the five `main.ts`; SOLID with examples from the code.
+      Done when: no `'admin'` literal outside one module; `specs/backend.md#solid` points to the code.
+- [x] B.3 Dependencies: `pnpm audit` without critical or high findings (overrides or upgrades for cross-spawn, glob, minimatch, qs); audit in CI.
+      Done when: `pnpm audit --audit-level=high` passes in CI.
+- [x] B.4 API documentation viewable in the browser: Swagger UI of the gateway contract on dasiah.app.
+      Done when: `https://dasiah.app/api/docs` shows every public operation with examples.
+- [ ] B.5 Cities added by the admin (decision 2026-12-01, replaces "Vilnius with its own OSRM"): the admin finds a city by name (administrative boundary from OpenStreetMap Nominatim, shown on a map), confirms code, name and time zone; transit-data stores the city and builds its grid; the admin adds the city's GTFS feed source, imports and activates as before. Car routing per city in accessibility: an OSRM address set by the admin, else one from the configuration, else the public demo server (`OSRM_DEFAULT_URL`); accessibility serves every enabled city of transit-data instead of a fixed `CITIES` list. Vilnius leaves the reference data (disabled in production); only Warsaw is preset. No stand-ins on the server.
+      Done when: on dasiah.app an admin adds a city by name, imports its feed and a map of it is computed with real car routing; `docker ps` on the server shows no stub.
+- [x] B.6 Caching in Redis for a few hot answers: cities and legend, geocoder answers, results of maps; time limits and invalidation on feed activation.
+      Done when: an integration test shows a hit and the invalidation; hits are counted in the metrics.
+- [ ] B.6a Monitoring is optional (decision 2026-12-01): Prometheus, Grafana, Loki, the log collector, node-exporter, cAdvisor and Alertmanager form one Compose profile `monitoring`, off by default locally and on a VPS (Terraform variable `monitoring = false`); on dasiah.app it is switched on. The services run unchanged without it: `/metrics` stays (internal, cheap), logs still go to stdout; Telegram and external-check settings are needed only when the profile is on.
+      Done when: the stack starts and all tests pass with the profile off; switching it on and off on the VPS is one variable and `terraform apply`.
+- [ ] B.7 Metrics, kept simple (decision 2026-12-01): one shared module in `packages/common` gives every service `/metrics` inside the network (requests by route and status, latency, errors, memory, calculations, cache hits); Prometheus scrapes the services, node-exporter (CPU, memory, disk of the server) and cAdvisor (containers). Grafana with two dashboards provisioned from the repository (overview of the services, server and containers), on `grafana.dasiah.app` with a login; Prometheus and Alertmanager not public.
+      Done when: the dashboards on the server show live data of every service, the server and the containers.
+- [x] B.8 Central logs: the JSON logs of every container go to Loki (labels: service, level; correlation id as a field); search and filter in Grafana.
+      Done when: one request is found across all services by its correlation id in Grafana.
+- [ ] B.9 Alerting to Telegram: Alertmanager with four rules (a service unavailable, error rate of 5xx, disk almost full, little free memory), waiting a few minutes before firing, grouped, with a message when resolved. Outside the server: an external uptime monitor checks `https://dasiah.app/health` and reports to Telegram itself (a dead server is noticed too), and a dead man's switch (an always-firing alert sent to an external check such as healthchecks.io) reports a broken monitoring stack. Both external accounts are set up by the owner.
+      Done when: a stopped service gives a message and a resolved one; a stopped server is reported by the uptime monitor; a stopped Alertmanager is reported by the external check.
+- [ ] B.10 CI/CD with automatic deployment (decision 2026-12-01): images built in GitHub Actions and pushed to GitHub Container Registry, tagged with the commit; after every check passed on `main` (lint, types, tests, coverage of at least 80 % on the back end, audit, code quality gate) the pipeline deploys to the VPS over SSH (a key only for deployment, in GitHub secrets), runs migrations, waits for health and rolls back to the previous tag on failure; server secrets stay on the server.
+      Done when: a merge into `main` deploys by itself; a failing check stops the deployment; a broken image is rolled back.
+- [ ] B.11 Code quality analysis: SonarQube Cloud (free for public repositories, sign-in with GitHub) as a gate in CI.
+      Done when: the quality gate is green and required for the deployment.
+- [ ] B.12 Documentation `specs/backend.md`: how to run, where each criterion is implemented, architecture and layers, SOLID, API, errors and status codes, logging, monitoring, deployment, security; requirements matrix.
+      Done when: every requirement links to code and evidence.
+
 ## Phase D — Deployment to a VPS (Terraform)
 
 Target: an existing VPS and an own domain, `infra/terraform/vps`. Decided 2026-11-24.

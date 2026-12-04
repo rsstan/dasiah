@@ -3,6 +3,7 @@
 // their limits and ownership, history filled from accessibility events, erasure on
 // identity.user.deleted.v1. Response bodies are checked against contracts/openapi/places.yaml.
 import { randomUUID } from 'node:crypto';
+import { cacheRequests } from '@heatmap/common';
 import { captureLogger } from '@heatmap/common/testing';
 import { openApiDocuments, topology } from '@heatmap/contracts';
 import {
@@ -10,8 +11,10 @@ import {
   eventually,
   startBroker,
   startDatabase,
+  startRedis,
   type TestBroker,
   type TestDatabase,
+  type TestRedis,
 } from '@heatmap/testing';
 import amqp from 'amqplib';
 import Fastify, { type FastifyInstance } from 'fastify';
@@ -28,6 +31,7 @@ const BOB = randomUUID();
 
 let db: TestDatabase;
 let broker: TestBroker;
+let redis: TestRedis;
 let service: Service;
 let stubs: FastifyInstance;
 let stubUrl: string;
@@ -104,7 +108,11 @@ beforeAll(async () => {
   });
   stubUrl = await stubs.listen({ host: '127.0.0.1', port: 0 });
 
-  [db, broker] = await Promise.all([startDatabase({ services: ['places'], referenceData: ['places'] }), startBroker()]);
+  [db, broker, redis] = await Promise.all([
+    startDatabase({ services: ['places'], referenceData: ['places'] }),
+    startBroker(),
+    startRedis(),
+  ]);
   connection = await amqp.connect(broker.url);
   channel = await connection.createChannel();
 
@@ -117,17 +125,29 @@ beforeAll(async () => {
     TRANSIT_URL: stubUrl,
     GEOCODER_URL: stubUrl,
     GEOCODER_MIN_INTERVAL_MS: '0',
+    REDIS_URL: redis.url,
   });
   service = await createService(config, captured.logger);
   await service.app.ready();
+  await eventually('the cache to connect', () => service.ctx.cache.isReady);
 });
 
 afterAll(async () => {
   await service?.app.close();
   await connection?.close();
   await stubs?.close();
-  await Promise.all([db?.stop(), broker?.stop()]);
+  await Promise.all([db?.stop(), broker?.stop(), redis?.stop()]);
 });
+
+async function geocodeHits(): Promise<number> {
+  const metric = await cacheRequests.get();
+  return metric.values.find((v) => v.labels['cache'] === 'geocode' && v.labels['result'] === 'hit')?.value ?? 0;
+}
+
+/** Empties Redis, so the next answers come from the database cache or the geocoder. */
+async function flushRedis(): Promise<void> {
+  await redis.container.exec(['redis-cli', 'FLUSHALL']);
+}
 
 describe('geocoding', () => {
   it('asks the geocoder once, keeps the answer inside the city and serves it from the cache', async () => {
@@ -145,6 +165,7 @@ describe('geocoding', () => {
     await db.admin.query(
       `UPDATE places.geocode_cache SET fetched_at = now() - interval '31 days', expires_at = now() - interval '1 day'`,
     );
+    await flushRedis();
     photonMode = 'down';
     try {
       const stale = await call('GET', '/geocode?city=vno&q=gedimino%20pr.%209');
@@ -158,6 +179,26 @@ describe('geocoding', () => {
     } finally {
       photonMode = 'ok';
     }
+    // The fallback answer was not kept in Redis: with the geocoder back, it is asked again.
+    const before = photonQueries.length;
+    await call('GET', '/geocode?city=vno&q=gedimino%20pr.%209');
+    expect(photonQueries.length).toBe(before + 1);
+  });
+
+  it('answers a repeated query from Redis with every candidate, without the geocoder or the database', async () => {
+    const before = photonQueries.length;
+    const hits = await geocodeHits();
+    const first = await call('GET', '/geocode?city=vno&q=Pilies%20g.%201');
+    expect(photonQueries.length).toBe(before + 1);
+    await eventually('a geocode cache hit', async () => {
+      const again = await call('GET', '/geocode?city=vno&q=pilies%20g.%201');
+      return (await geocodeHits()) > hits && JSON.stringify(again.json()) === JSON.stringify(first.json());
+    });
+    expect(photonQueries.length).toBe(before + 1);
+    // The key holds a hash of the query, never the address itself.
+    const { output } = await redis.container.exec(['redis-cli', 'KEYS', 'places:geocode:*']);
+    expect(output).toMatch(/places:geocode:vno:[0-9a-f]{64}/);
+    expect(output.toLowerCase()).not.toContain('pilies');
   });
 
   it('answers 404 for a city transit-data does not know and 400 for a bad query', async () => {

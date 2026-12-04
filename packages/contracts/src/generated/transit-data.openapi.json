@@ -2322,6 +2322,2658 @@
         }
       }
     },
+    "/admin/boundaries": {
+      "parameters": [
+        {
+          "name": "X-Correlation-Id",
+          "in": "header",
+          "required": false,
+          "description": "Request correlation id. The gateway creates one (UUID) when the client sends none and\nforwards it; every service logs it, returns it and passes it on.\n",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._-]+$"
+          }
+        },
+        {
+          "name": "X-User-Id",
+          "in": "header",
+          "required": true,
+          "description": "Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "X-User-Role",
+          "in": "header",
+          "required": true,
+          "description": "Role of the signed-in user. Set by the gateway only.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          }
+        }
+      ],
+      "get": {
+        "operationId": "searchBoundaries",
+        "summary": "Find the administrative boundary of a city by name (OpenStreetMap Nominatim)",
+        "description": "Candidates for a new city: name, country, centre, bounding box and the boundary polygon,\nsimplified. Places without a polygon are left out.\n",
+        "tags": [
+          "admin"
+        ],
+        "x-access": "admin",
+        "x-rate-limit": {
+          "perMinute": 20
+        },
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 120
+            },
+            "example": "Vilnius"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Candidates, best match first (at most 5).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "maxItems": 5,
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "osmId",
+                          "name",
+                          "displayName",
+                          "countryCode",
+                          "center",
+                          "bounds",
+                          "boundary"
+                        ],
+                        "properties": {
+                          "osmId": {
+                            "type": "string",
+                            "description": "OpenStreetMap object, e.g. `relation/1529146`.",
+                            "examples": [
+                              "relation/1529146"
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "examples": [
+                              "Vilnius"
+                            ]
+                          },
+                          "displayName": {
+                            "type": "string",
+                            "examples": [
+                              "Vilnius, Vilnius city municipality, Vilnius County, Lithuania"
+                            ]
+                          },
+                          "countryCode": {
+                            "oneOf": [
+                              {
+                                "type": "string",
+                                "pattern": "^[A-Z]{2}$"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "center": {
+                            "type": "object",
+                            "description": "WGS 84 position.",
+                            "required": [
+                              "lat",
+                              "lon"
+                            ],
+                            "properties": {
+                              "lat": {
+                                "type": "number",
+                                "minimum": -90,
+                                "maximum": 90
+                              },
+                              "lon": {
+                                "type": "number",
+                                "minimum": -180,
+                                "maximum": 180
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "bounds": {
+                            "type": "object",
+                            "description": "West, south, east, north in degrees (WGS 84).",
+                            "required": [
+                              "west",
+                              "south",
+                              "east",
+                              "north"
+                            ],
+                            "properties": {
+                              "west": {
+                                "type": "number"
+                              },
+                              "south": {
+                                "type": "number"
+                              },
+                              "east": {
+                                "type": "number"
+                              },
+                              "north": {
+                                "type": "number"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "boundary": {
+                            "type": "object",
+                            "description": "GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84).",
+                            "required": [
+                              "type",
+                              "coordinates"
+                            ],
+                            "properties": {
+                              "type": {
+                                "type": "string",
+                                "enum": [
+                                  "Polygon",
+                                  "MultiPolygon"
+                                ]
+                              },
+                              "coordinates": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "array"
+                                }
+                              }
+                            },
+                            "additionalProperties": false
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or fails schema validation.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to do this.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; details are only in the logs under the correlation id.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "A dependency is down or the service is overloaded.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Retry-After": {
+                "description": "Seconds to wait before retrying.",
+                "schema": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/cities": {
+      "parameters": [
+        {
+          "name": "X-Correlation-Id",
+          "in": "header",
+          "required": false,
+          "description": "Request correlation id. The gateway creates one (UUID) when the client sends none and\nforwards it; every service logs it, returns it and passes it on.\n",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._-]+$"
+          }
+        },
+        {
+          "name": "X-User-Id",
+          "in": "header",
+          "required": true,
+          "description": "Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "X-User-Role",
+          "in": "header",
+          "required": true,
+          "description": "Role of the signed-in user. Set by the gateway only.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listAdminCities",
+        "summary": "Every city, disabled ones included, with its grid size and feed sources",
+        "tags": [
+          "admin"
+        ],
+        "x-access": "admin",
+        "x-rate-limit": {
+          "perMinute": 60
+        },
+        "responses": {
+          "200": {
+            "description": "Cities by name.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "name",
+                          "countryCode",
+                          "timezone",
+                          "h3Resolution",
+                          "bounds",
+                          "isEnabled",
+                          "cellCount",
+                          "activeFeed",
+                          "feedSources"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "pattern": "^[a-z]{3}$",
+                            "description": "Three-letter city code.",
+                            "examples": [
+                              "waw",
+                              "vno"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "countryCode": {
+                            "type": "string",
+                            "pattern": "^[A-Z]{2}$"
+                          },
+                          "timezone": {
+                            "type": "string"
+                          },
+                          "h3Resolution": {
+                            "type": "integer",
+                            "minimum": 7,
+                            "maximum": 10
+                          },
+                          "bounds": {
+                            "type": "object",
+                            "description": "West, south, east, north in degrees (WGS 84).",
+                            "required": [
+                              "west",
+                              "south",
+                              "east",
+                              "north"
+                            ],
+                            "properties": {
+                              "west": {
+                                "type": "number"
+                              },
+                              "south": {
+                                "type": "number"
+                              },
+                              "east": {
+                                "type": "number"
+                              },
+                              "north": {
+                                "type": "number"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "isEnabled": {
+                            "type": "boolean"
+                          },
+                          "cellCount": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "description": "Cells of the grid."
+                          },
+                          "activeFeed": {
+                            "oneOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "feedVersionId",
+                                  "cityCode",
+                                  "validFrom",
+                                  "validTo"
+                                ],
+                                "properties": {
+                                  "feedVersionId": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "cityCode": {
+                                    "type": "string",
+                                    "pattern": "^[a-z]{3}$",
+                                    "description": "Three-letter city code.",
+                                    "examples": [
+                                      "waw",
+                                      "vno"
+                                    ]
+                                  },
+                                  "validFrom": {
+                                    "type": "string",
+                                    "format": "date"
+                                  },
+                                  "validTo": {
+                                    "type": "string",
+                                    "format": "date"
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "feedSources": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "required": [
+                                "code",
+                                "name",
+                                "url",
+                                "license"
+                              ],
+                              "properties": {
+                                "code": {
+                                  "type": "string",
+                                  "pattern": "^[a-z0-9_]+$",
+                                  "examples": [
+                                    "waw_ztm"
+                                  ]
+                                },
+                                "name": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 120
+                                },
+                                "url": {
+                                  "type": "string",
+                                  "format": "uri",
+                                  "pattern": "^https?://",
+                                  "maxLength": 500
+                                },
+                                "license": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 300
+                                }
+                              },
+                              "additionalProperties": false
+                            }
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to do this.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; details are only in the logs under the correlation id.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCity",
+        "summary": "Add a city and build its grid",
+        "description": "Stores the city with its boundary and builds the H3 grid inside it (cell centres inside\nthe boundary). The city is listed at once; maps can be computed after a feed of one of\nits sources is imported and activated.\n",
+        "tags": [
+          "admin"
+        ],
+        "x-access": "admin",
+        "x-rate-limit": {
+          "perMinute": 6
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "name",
+                  "countryCode",
+                  "timezone",
+                  "boundary"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z]{3}$",
+                    "description": "Three-letter city code.",
+                    "examples": [
+                      "waw",
+                      "vno"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "countryCode": {
+                    "type": "string",
+                    "pattern": "^[A-Z]{2}$"
+                  },
+                  "timezone": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "description": "IANA time zone, e.g. Europe/Vilnius."
+                  },
+                  "h3Resolution": {
+                    "type": "integer",
+                    "minimum": 7,
+                    "maximum": 10,
+                    "default": 9
+                  },
+                  "boundary": {
+                    "type": "object",
+                    "description": "GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84).",
+                    "required": [
+                      "type",
+                      "coordinates"
+                    ],
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "Polygon",
+                          "MultiPolygon"
+                        ]
+                      },
+                      "coordinates": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "array"
+                        }
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "code": "vno",
+                "name": "Vilnius",
+                "countryCode": "LT",
+                "timezone": "Europe/Vilnius",
+                "h3Resolution": 9,
+                "boundary": {
+                  "type": "Polygon",
+                  "coordinates": [
+                    [
+                      [
+                        25.02,
+                        54.57
+                      ],
+                      [
+                        25.48,
+                        54.57
+                      ],
+                      [
+                        25.48,
+                        54.83
+                      ],
+                      [
+                        25.02,
+                        54.83
+                      ],
+                      [
+                        25.02,
+                        54.57
+                      ]
+                    ]
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The city with its grid.",
+            "headers": {
+              "Location": {
+                "description": "URL of the created or running resource.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "name",
+                    "countryCode",
+                    "timezone",
+                    "h3Resolution",
+                    "bounds",
+                    "isEnabled",
+                    "cellCount",
+                    "activeFeed",
+                    "feedSources"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[a-z]{3}$",
+                      "description": "Three-letter city code.",
+                      "examples": [
+                        "waw",
+                        "vno"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "countryCode": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "h3Resolution": {
+                      "type": "integer",
+                      "minimum": 7,
+                      "maximum": 10
+                    },
+                    "bounds": {
+                      "type": "object",
+                      "description": "West, south, east, north in degrees (WGS 84).",
+                      "required": [
+                        "west",
+                        "south",
+                        "east",
+                        "north"
+                      ],
+                      "properties": {
+                        "west": {
+                          "type": "number"
+                        },
+                        "south": {
+                          "type": "number"
+                        },
+                        "east": {
+                          "type": "number"
+                        },
+                        "north": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "isEnabled": {
+                      "type": "boolean"
+                    },
+                    "cellCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Cells of the grid."
+                    },
+                    "activeFeed": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "feedVersionId",
+                            "cityCode",
+                            "validFrom",
+                            "validTo"
+                          ],
+                          "properties": {
+                            "feedVersionId": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "cityCode": {
+                              "type": "string",
+                              "pattern": "^[a-z]{3}$",
+                              "description": "Three-letter city code.",
+                              "examples": [
+                                "waw",
+                                "vno"
+                              ]
+                            },
+                            "validFrom": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "validTo": {
+                              "type": "string",
+                              "format": "date"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "feedSources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "name",
+                          "url",
+                          "license"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$",
+                            "examples": [
+                              "waw_ztm"
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri",
+                            "pattern": "^https?://",
+                            "maxLength": 500
+                          },
+                          "license": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or fails schema validation.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to do this.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A business rule prevents the change.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Well-formed input that cannot be accepted.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; details are only in the logs under the correlation id.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/cities/{code}": {
+      "parameters": [
+        {
+          "name": "X-Correlation-Id",
+          "in": "header",
+          "required": false,
+          "description": "Request correlation id. The gateway creates one (UUID) when the client sends none and\nforwards it; every service logs it, returns it and passes it on.\n",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._-]+$"
+          }
+        },
+        {
+          "name": "X-User-Id",
+          "in": "header",
+          "required": true,
+          "description": "Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "X-User-Role",
+          "in": "header",
+          "required": true,
+          "description": "Role of the signed-in user. Set by the gateway only.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          }
+        },
+        {
+          "name": "code",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z]{3}$",
+            "description": "Three-letter city code.",
+            "examples": [
+              "waw",
+              "vno"
+            ]
+          }
+        }
+      ],
+      "patch": {
+        "operationId": "updateCity",
+        "summary": "Rename a city, or hide it from users (disable) and show it again",
+        "tags": [
+          "admin"
+        ],
+        "x-access": "admin",
+        "x-rate-limit": {
+          "perMinute": 20
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "minProperties": 1,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "isEnabled": {
+                    "type": "boolean",
+                    "description": "A disabled city is not listed to users and gets no maps."
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "isEnabled": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The city after the change.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "name",
+                    "countryCode",
+                    "timezone",
+                    "h3Resolution",
+                    "bounds",
+                    "isEnabled",
+                    "cellCount",
+                    "activeFeed",
+                    "feedSources"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[a-z]{3}$",
+                      "description": "Three-letter city code.",
+                      "examples": [
+                        "waw",
+                        "vno"
+                      ]
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "countryCode": {
+                      "type": "string",
+                      "pattern": "^[A-Z]{2}$"
+                    },
+                    "timezone": {
+                      "type": "string"
+                    },
+                    "h3Resolution": {
+                      "type": "integer",
+                      "minimum": 7,
+                      "maximum": 10
+                    },
+                    "bounds": {
+                      "type": "object",
+                      "description": "West, south, east, north in degrees (WGS 84).",
+                      "required": [
+                        "west",
+                        "south",
+                        "east",
+                        "north"
+                      ],
+                      "properties": {
+                        "west": {
+                          "type": "number"
+                        },
+                        "south": {
+                          "type": "number"
+                        },
+                        "east": {
+                          "type": "number"
+                        },
+                        "north": {
+                          "type": "number"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "isEnabled": {
+                      "type": "boolean"
+                    },
+                    "cellCount": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "description": "Cells of the grid."
+                    },
+                    "activeFeed": {
+                      "oneOf": [
+                        {
+                          "type": "object",
+                          "required": [
+                            "feedVersionId",
+                            "cityCode",
+                            "validFrom",
+                            "validTo"
+                          ],
+                          "properties": {
+                            "feedVersionId": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "cityCode": {
+                              "type": "string",
+                              "pattern": "^[a-z]{3}$",
+                              "description": "Three-letter city code.",
+                              "examples": [
+                                "waw",
+                                "vno"
+                              ]
+                            },
+                            "validFrom": {
+                              "type": "string",
+                              "format": "date"
+                            },
+                            "validTo": {
+                              "type": "string",
+                              "format": "date"
+                            }
+                          },
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "feedSources": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "code",
+                          "name",
+                          "url",
+                          "license"
+                        ],
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "pattern": "^[a-z0-9_]+$",
+                            "examples": [
+                              "waw_ztm"
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 120
+                          },
+                          "url": {
+                            "type": "string",
+                            "format": "uri",
+                            "pattern": "^https?://",
+                            "maxLength": 500
+                          },
+                          "license": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 300
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or fails schema validation.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to do this.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to the caller.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; details are only in the logs under the correlation id.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/cities/{code}/feed-sources": {
+      "parameters": [
+        {
+          "name": "X-Correlation-Id",
+          "in": "header",
+          "required": false,
+          "description": "Request correlation id. The gateway creates one (UUID) when the client sends none and\nforwards it; every service logs it, returns it and passes it on.\n",
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._-]+$"
+          }
+        },
+        {
+          "name": "X-User-Id",
+          "in": "header",
+          "required": true,
+          "description": "Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped.",
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "X-User-Role",
+          "in": "header",
+          "required": true,
+          "description": "Role of the signed-in user. Set by the gateway only.",
+          "schema": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ]
+          }
+        },
+        {
+          "name": "code",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "pattern": "^[a-z]{3}$",
+            "description": "Three-letter city code.",
+            "examples": [
+              "waw",
+              "vno"
+            ]
+          }
+        }
+      ],
+      "post": {
+        "operationId": "createFeedSource",
+        "summary": "Add a GTFS feed source (download address) to a city",
+        "tags": [
+          "admin"
+        ],
+        "x-access": "admin",
+        "x-rate-limit": {
+          "perMinute": 6
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "code",
+                  "name",
+                  "url",
+                  "license"
+                ],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_]+$",
+                    "examples": [
+                      "waw_ztm"
+                    ]
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "pattern": "^https?://",
+                    "maxLength": 500
+                  },
+                  "license": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  }
+                },
+                "additionalProperties": false
+              },
+              "example": {
+                "code": "vno_vvt",
+                "name": "Vilnius public transport (stops.lt)",
+                "url": "https://www.stops.lt/vilnius/vilnius/gtfs.zip",
+                "license": "Open data of Vilnius city"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The source; import its feed with `POST /admin/feed-sources/{code}/import`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "name",
+                    "url",
+                    "license"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "pattern": "^[a-z0-9_]+$",
+                      "examples": [
+                        "waw_ztm"
+                      ]
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 120
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri",
+                      "pattern": "^https?://",
+                      "maxLength": 500
+                    },
+                    "license": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 300
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is malformed or fails schema validation.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller is authenticated but not allowed to do this.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The resource does not exist or is not visible to the caller.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A business rule prevents the change.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Unexpected error; details are only in the logs under the correlation id.",
+            "headers": {
+              "X-Correlation-Id": {
+                "description": "Correlation id of the request (received or generated).",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "RFC 9457 problem details. Every error response of every service uses it.",
+                  "required": [
+                    "type",
+                    "title",
+                    "status"
+                  ],
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "format": "uri-reference",
+                      "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                      "examples": [
+                        "/problems/validation"
+                      ]
+                    },
+                    "title": {
+                      "type": "string",
+                      "description": "Short, human-readable summary of the problem kind."
+                    },
+                    "status": {
+                      "type": "integer",
+                      "minimum": 400,
+                      "maximum": 599
+                    },
+                    "detail": {
+                      "type": "string",
+                      "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                    },
+                    "instance": {
+                      "type": "string",
+                      "description": "Request path that produced the problem."
+                    },
+                    "correlationId": {
+                      "type": "string",
+                      "description": "Same value as the `X-Correlation-Id` response header."
+                    },
+                    "errors": {
+                      "type": "array",
+                      "description": "Field errors of a validation problem.",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "path",
+                          "message"
+                        ],
+                        "properties": {
+                          "path": {
+                            "type": "string",
+                            "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": true
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/internal/cities/{code}/active-feed": {
       "parameters": [
         {
@@ -3095,6 +5747,7 @@
                   "required": [
                     "feedVersionId",
                     "cityCode",
+                    "timezone",
                     "resolution",
                     "cells"
                   ],
@@ -3110,6 +5763,13 @@
                       "examples": [
                         "waw",
                         "vno"
+                      ]
+                    },
+                    "timezone": {
+                      "type": "string",
+                      "description": "IANA time zone of the city; the default date of a calculation is today there.",
+                      "examples": [
+                        "Europe/Warsaw"
                       ]
                     },
                     "resolution": {
@@ -3461,6 +6121,29 @@
           }
         }
       }
+    },
+    "/metrics": {
+      "get": {
+        "operationId": "metrics",
+        "summary": "Prometheus metrics of the process",
+        "description": "Text exposition format. Inside the network only (scraped by Prometheus of the optional\nprofile `monitoring`); never routed by the gateway or the web server.\n",
+        "tags": [
+          "health"
+        ],
+        "x-access": "internal",
+        "responses": {
+          "200": {
+            "description": "Metrics in the Prometheus text format.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3696,6 +6379,419 @@
                 "type": "null"
               }
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "GeoJsonArea": {
+        "type": "object",
+        "description": "GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84).",
+        "required": [
+          "type",
+          "coordinates"
+        ],
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "Polygon",
+              "MultiPolygon"
+            ]
+          },
+          "coordinates": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "array"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BoundaryCandidate": {
+        "type": "object",
+        "required": [
+          "osmId",
+          "name",
+          "displayName",
+          "countryCode",
+          "center",
+          "bounds",
+          "boundary"
+        ],
+        "properties": {
+          "osmId": {
+            "type": "string",
+            "description": "OpenStreetMap object, e.g. `relation/1529146`.",
+            "examples": [
+              "relation/1529146"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "examples": [
+              "Vilnius"
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "examples": [
+              "Vilnius, Vilnius city municipality, Vilnius County, Lithuania"
+            ]
+          },
+          "countryCode": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "center": {
+            "type": "object",
+            "description": "WGS 84 position.",
+            "required": [
+              "lat",
+              "lon"
+            ],
+            "properties": {
+              "lat": {
+                "type": "number",
+                "minimum": -90,
+                "maximum": 90
+              },
+              "lon": {
+                "type": "number",
+                "minimum": -180,
+                "maximum": 180
+              }
+            },
+            "additionalProperties": false
+          },
+          "bounds": {
+            "type": "object",
+            "description": "West, south, east, north in degrees (WGS 84).",
+            "required": [
+              "west",
+              "south",
+              "east",
+              "north"
+            ],
+            "properties": {
+              "west": {
+                "type": "number"
+              },
+              "south": {
+                "type": "number"
+              },
+              "east": {
+                "type": "number"
+              },
+              "north": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "boundary": {
+            "type": "object",
+            "description": "GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84).",
+            "required": [
+              "type",
+              "coordinates"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Polygon",
+                  "MultiPolygon"
+                ]
+              },
+              "coordinates": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "array"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreateCityRequest": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "countryCode",
+          "timezone",
+          "boundary"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z]{3}$",
+            "description": "Three-letter city code.",
+            "examples": [
+              "waw",
+              "vno"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "IANA time zone, e.g. Europe/Vilnius."
+          },
+          "h3Resolution": {
+            "type": "integer",
+            "minimum": 7,
+            "maximum": 10,
+            "default": 9
+          },
+          "boundary": {
+            "type": "object",
+            "description": "GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84).",
+            "required": [
+              "type",
+              "coordinates"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "Polygon",
+                  "MultiPolygon"
+                ]
+              },
+              "coordinates": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "array"
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateCityRequest": {
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "isEnabled": {
+            "type": "boolean",
+            "description": "A disabled city is not listed to users and gets no maps."
+          }
+        },
+        "additionalProperties": false
+      },
+      "FeedSource": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "url",
+          "license"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z0-9_]+$",
+            "examples": [
+              "waw_ztm"
+            ]
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https?://",
+            "maxLength": 500
+          },
+          "license": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminCity": {
+        "type": "object",
+        "required": [
+          "code",
+          "name",
+          "countryCode",
+          "timezone",
+          "h3Resolution",
+          "bounds",
+          "isEnabled",
+          "cellCount",
+          "activeFeed",
+          "feedSources"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "pattern": "^[a-z]{3}$",
+            "description": "Three-letter city code.",
+            "examples": [
+              "waw",
+              "vno"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "countryCode": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "h3Resolution": {
+            "type": "integer",
+            "minimum": 7,
+            "maximum": 10
+          },
+          "bounds": {
+            "type": "object",
+            "description": "West, south, east, north in degrees (WGS 84).",
+            "required": [
+              "west",
+              "south",
+              "east",
+              "north"
+            ],
+            "properties": {
+              "west": {
+                "type": "number"
+              },
+              "south": {
+                "type": "number"
+              },
+              "east": {
+                "type": "number"
+              },
+              "north": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          },
+          "isEnabled": {
+            "type": "boolean"
+          },
+          "cellCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Cells of the grid."
+          },
+          "activeFeed": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "feedVersionId",
+                  "cityCode",
+                  "validFrom",
+                  "validTo"
+                ],
+                "properties": {
+                  "feedVersionId": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "cityCode": {
+                    "type": "string",
+                    "pattern": "^[a-z]{3}$",
+                    "description": "Three-letter city code.",
+                    "examples": [
+                      "waw",
+                      "vno"
+                    ]
+                  },
+                  "validFrom": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "validTo": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "feedSources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "code",
+                "name",
+                "url",
+                "license"
+              ],
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9_]+$",
+                  "examples": [
+                    "waw_ztm"
+                  ]
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "url": {
+                  "type": "string",
+                  "format": "uri",
+                  "pattern": "^https?://",
+                  "maxLength": 500
+                },
+                "license": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              },
+              "additionalProperties": false
+            }
           }
         },
         "additionalProperties": false
@@ -4024,6 +7120,7 @@
         "required": [
           "feedVersionId",
           "cityCode",
+          "timezone",
           "resolution",
           "cells"
         ],
@@ -4039,6 +7136,13 @@
             "examples": [
               "waw",
               "vno"
+            ]
+          },
+          "timezone": {
+            "type": "string",
+            "description": "IANA time zone of the city; the default date of a calculation is today there.",
+            "examples": [
+              "Europe/Warsaw"
             ]
           },
           "resolution": {
@@ -4179,6 +7283,27 @@
         "maxLength": 200,
         "description": "Opaque cursor of the next page; `null` on the last page."
       },
+      "Coordinates": {
+        "type": "object",
+        "description": "WGS 84 position.",
+        "required": [
+          "lat",
+          "lon"
+        ],
+        "properties": {
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lon": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "additionalProperties": false
+      },
       "H3Cell": {
         "type": "string",
         "pattern": "^8[0-9a-f]{14}$",
@@ -4249,6 +7374,13 @@
         "description": "URL of the created or running resource.",
         "schema": {
           "type": "string"
+        }
+      },
+      "RetryAfter": {
+        "description": "Seconds to wait before retrying.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
         }
       }
     },
@@ -4564,6 +7696,89 @@
             "description": "Correlation id of the request (received or generated).",
             "schema": {
               "type": "string"
+            }
+          }
+        },
+        "content": {
+          "application/problem+json": {
+            "schema": {
+              "type": "object",
+              "description": "RFC 9457 problem details. Every error response of every service uses it.",
+              "required": [
+                "type",
+                "title",
+                "status"
+              ],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "format": "uri-reference",
+                  "description": "Problem kind, e.g. `/problems/validation`. `about:blank` when only the status matters.",
+                  "examples": [
+                    "/problems/validation"
+                  ]
+                },
+                "title": {
+                  "type": "string",
+                  "description": "Short, human-readable summary of the problem kind."
+                },
+                "status": {
+                  "type": "integer",
+                  "minimum": 400,
+                  "maximum": 599
+                },
+                "detail": {
+                  "type": "string",
+                  "description": "Explanation specific to this occurrence. Never contains SQL, stack traces or personal data."
+                },
+                "instance": {
+                  "type": "string",
+                  "description": "Request path that produced the problem."
+                },
+                "correlationId": {
+                  "type": "string",
+                  "description": "Same value as the `X-Correlation-Id` response header."
+                },
+                "errors": {
+                  "type": "array",
+                  "description": "Field errors of a validation problem.",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "path",
+                      "message"
+                    ],
+                    "properties": {
+                      "path": {
+                        "type": "string",
+                        "description": "JSON pointer of the invalid field, e.g. `/origin/lat`."
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              },
+              "additionalProperties": true
+            }
+          }
+        }
+      },
+      "ServiceUnavailable": {
+        "description": "A dependency is down or the service is overloaded.",
+        "headers": {
+          "X-Correlation-Id": {
+            "description": "Correlation id of the request (received or generated).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          "Retry-After": {
+            "description": "Seconds to wait before retrying.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
             }
           }
         },

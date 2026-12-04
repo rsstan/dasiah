@@ -36,6 +36,20 @@
 	}
 }
 
+# Grafana of the optional profile `monitoring` (its own login). GRAFANA_SITE_ADDRESS is
+# grafana.<domain> on a VPS with monitoring on (Caddy obtains its certificate; needs an A record),
+# otherwise a name nobody uses; without the grafana container the answer is 502.
+{$GRAFANA_SITE_ADDRESS:http://grafana.localhost} {
+	encode zstd gzip
+	reverse_proxy grafana:3000
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		-Server
+	}
+}
+
 # For the container's health check only (not published): independent of SITE_ADDRESS, because with a
 # domain port 80 redirects to HTTPS, which has no certificate for 127.0.0.1.
 http://127.0.0.1:2020 {

@@ -1,11 +1,12 @@
 // Access-token verification against the JWKS published by identity. The key set is cached and
 // refetched when a token names an unknown `kid` (key rotation). Only EdDSA is accepted.
 import { ServiceUnavailableError, UnauthorizedError } from '@heatmap/common';
+import { isRole, type Role } from '@heatmap/contracts';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 
 export interface Caller {
   readonly userId: string;
-  readonly role: 'user' | 'admin';
+  readonly role: Role;
 }
 
 export interface AuthenticatorOptions {
@@ -77,7 +78,7 @@ export class Authenticator {
       );
     }
     const role = payload['role'];
-    if (typeof payload.sub !== 'string' || !UUID.test(payload.sub) || (role !== 'user' && role !== 'admin')) {
+    if (typeof payload.sub !== 'string' || !UUID.test(payload.sub) || !isRole(role)) {
       throw invalidToken('The access token is not valid.');
     }
     return { userId: payload.sub, role };

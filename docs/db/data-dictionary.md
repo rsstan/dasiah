@@ -409,18 +409,18 @@ Reference: supported cities.
 
 | Column | Type | Null | Default | Key | Description |
 | --- | --- | --- | --- | --- | --- |
-| city_id | smallint | no |  | PK | Stable numeric id. |
+| city_id | smallint | no | identity | PK | Surrogate key; 1-99 reference data, generated from 100 for cities added by the admin. |
 | code | text | no |  | UQ | Three-letter city code used in the API and events (waw, vno). |
 | name | text | no |  |  | City name in English. |
 | country_code | character(2) | no |  |  | ISO 3166-1 alpha-2 country code. |
 | timezone | text | no |  |  | IANA time zone of the timetable, e.g. Europe/Warsaw. |
 | h3_resolution | smallint | no | 9 |  | H3 resolution of the destination grid (9 = about 0.1 km2 per cell). |
-| bounds | geometry(Polygon,4326) | no |  |  | Area covered by the hexagon grid (WGS 84). |
+| bounds | geometry(MultiPolygon,4326) | no |  |  | Administrative boundary (MultiPolygon, WGS 84); the grid covers the cells whose centre lies inside. |
 | is_enabled | boolean | no | true |  | false = hidden from the city list. |
 
 Constraints:
 
-- `cities_bounds_check`: CHECK (st_isvalid(bounds))
+- `cities_bounds_valid`: CHECK (st_isvalid(bounds))
 - `cities_code_check`: CHECK ((code ~ '^[a-z]{3}$'::text))
 - `cities_country_code_check`: CHECK ((country_code ~ '^[A-Z]{2}$'::text))
 - `cities_h3_resolution_check`: CHECK (((h3_resolution >= 7) AND (h3_resolution <= 10)))
@@ -436,7 +436,7 @@ Reference: where GTFS feeds are downloaded from.
 
 | Column | Type | Null | Default | Key | Description |
 | --- | --- | --- | --- | --- | --- |
-| feed_source_id | smallint | no |  | PK | Stable numeric id. |
+| feed_source_id | smallint | no | identity | PK | Surrogate key; 1-99 reference data, generated from 100 for sources added by the admin. |
 | city_id | smallint | no |  | FK | City served by the feed. |
 | code | text | no |  | UQ | Machine name used in admin URLs, e.g. waw_ztm. |
 | name | text | no |  |  | Publisher or feed name. |
@@ -883,6 +883,11 @@ erDiagram
     timestamptz expires_at
     text error_code
   }
+  car_routing {
+    city_code city_code PK
+    text osrm_url
+    timestamptz updated_at
+  }
   feed_snapshots {
     int4 feed_version_id PK
     city_code city_code
@@ -977,6 +982,20 @@ Indexes:
 Triggers:
 
 - `calculations_status`: BEFORE accessibility.tg_calculation_status
+
+### `accessibility.car_routing`
+
+OSRM server per city chosen by the admin; overrides the configured and the default server.
+
+| Column | Type | Null | Default | Key | Description |
+| --- | --- | --- | --- | --- | --- |
+| city_code | accessibility.city_code | no |  | PK | City (code of transit-data; no foreign key across services). |
+| osrm_url | text | no |  |  | Base address of the OSRM server (table service, car profile). |
+| updated_at | timestamp with time zone | no | now() |  | When the admin last set the address. |
+
+Constraints:
+
+- `car_routing_osrm_url`: CHECK (((osrm_url ~ '^https?://[^\s]+$'::text) AND (length(osrm_url) <= 300)))
 
 ### `accessibility.feed_snapshots`
 
@@ -1289,6 +1308,8 @@ Triggers:
 | accessibility | calculation_results | app_read | SELECT |
 | accessibility | calculations | accessibility_rw | DELETE, INSERT, SELECT, UPDATE |
 | accessibility | calculations | app_read | SELECT |
+| accessibility | car_routing | accessibility_rw | DELETE, INSERT, SELECT, UPDATE |
+| accessibility | car_routing | app_read | SELECT |
 | accessibility | feed_snapshots | accessibility_rw | DELETE, INSERT, SELECT, UPDATE |
 | accessibility | feed_snapshots | app_read | SELECT |
 | accessibility | outbox | accessibility_rw | DELETE, INSERT, SELECT, UPDATE |

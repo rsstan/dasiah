@@ -1,4 +1,5 @@
-// Administrator: coverage of each city, import of a feed source, feed versions with their
+// Administrator: coverage of each city, the cities (add one, its feed source and car routing),
+// import of a feed source, feed versions with their
 // import status, activation of a validated version. Routes are admin-only at the gateway; the tab
 // is shown only to admins.
 import { useState, type FormEvent } from 'react';
@@ -26,6 +27,7 @@ import {
   type VersionFilter,
 } from './api.ts';
 import { validateSourceCode } from './validation.ts';
+import { CitiesAdmin } from './CitiesAdmin.tsx';
 import { useParam } from '../../shared/lib/useParam.ts';
 import { sortVersions, VERSION_SORT_LABEL, VERSION_SORTS, type VersionSort } from './sort.ts';
 
@@ -58,6 +60,7 @@ export function AdminView({ cities }: { cities: readonly City[] }) {
   return (
     <Card className="admin list-view" aria-label="Administration" title="Administration">
       <Coverage cities={cities} />
+      <CitiesAdmin />
       <ImportForm sources={sourcesOf(versions)} />
       <h3>Feed versions</h3>
       <div className="filters">
@@ -198,7 +201,7 @@ function ImportForm({ sources }: { sources: readonly string[] }) {
           setCode(e.target.value);
           setCodeError(undefined);
         }}
-        placeholder="e.g. vno_vvt"
+        placeholder="e.g. waw_ztm"
       />
       <datalist id="feed-sources">
         {sources.map((s) => (

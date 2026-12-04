@@ -39,7 +39,7 @@ variable "app_dir" {
 }
 
 variable "osrm_cities" {
-  description = "Cities that get their own OSRM (car routing from OpenStreetMap). The data is prepared on the server once (infra/osrm/build.sh, several GB of RAM for waw); other cities use the straight-line stand-in."
+  description = "Cities that get their own OSRM (car routing from OpenStreetMap). The data is prepared on the server once (infra/osrm/build.sh, several GB of RAM for waw); other cities use osrm_default_url."
   type        = list(string)
   default     = []
 
@@ -49,14 +49,41 @@ variable "osrm_cities" {
   }
 }
 
-variable "osrm_public" {
-  description = "Cities without their own OSRM use the public demo server router.project-osrm.org instead of the straight-line stand-in (fair use only: one request at a time, no SLA)."
+variable "osrm_default_url" {
+  description = "OSRM for cities without their own (osrm_cities), including cities added by the admin; the public demo server by default (fair use: one request at a time, no SLA). Empty = such cities cannot compute maps until the admin sets a server."
+  type        = string
+  default     = "https://router.project-osrm.org"
+}
+
+variable "geocoder_url" {
+  description = "Photon-compatible geocoder for address search (the public instance allows at most one request per second)."
+  type        = string
+  default     = "https://photon.komoot.io"
+}
+
+variable "monitoring" {
+  description = "Start the optional monitoring (Compose profile `monitoring`: Prometheus now; Grafana, Loki, exporters and Alertmanager with plan B.7-B.9). false removes its containers and keeps their data. The application runs the same either way."
   type        = bool
   default     = false
 }
 
-variable "geocoder_url" {
-  description = "Photon-compatible geocoder for address search, e.g. https://photon.komoot.io (public, at most one request per second). Empty uses the stand-in that only knows testville."
+variable "telegram_bot_token" {
+  description = "Token of the Telegram bot that sends the alerts (from @BotFather). Empty: alerts are only visible in Alertmanager. Used with monitoring = true."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "telegram_chat_id" {
+  description = "Chat the alerts go to: your user id, or a group id (negative). See specs/backend.md#monitoring."
   type        = string
   default     = ""
 }
+
+variable "deadman_url" {
+  description = "Ping address of an external check (e.g. https://hc-ping.com/<uuid> of healthchecks.io) that the always-firing Watchdog alert calls every minute; when the pings stop, the check reports that the monitoring is down."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+

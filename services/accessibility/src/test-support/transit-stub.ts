@@ -18,6 +18,8 @@ export interface TransitStub {
   readonly url: string;
   /** Active feed per city; delete a city to answer 404. */
   readonly active: Map<string, StubFeed>;
+  /** Enabled cities without an active feed (GET /cities lists these and those of `active`). */
+  readonly cities: Set<string>;
   /** Feed versions whose artifacts answer 500 (to simulate a failing load). */
   readonly broken: Set<number>;
   readonly requests: string[];
@@ -30,11 +32,15 @@ const read = (name: string): Record<string, unknown> =>
 export async function startTransitStub(): Promise<TransitStub> {
   const app: FastifyInstance = Fastify();
   const active = new Map<string, StubFeed>();
+  const cities = new Set<string>();
   const broken = new Set<number>();
   const requests: string[] = [];
   app.addHook('onRequest', async (req) => {
     requests.push(req.url);
   });
+  app.get('/cities', async () => ({
+    items: [...new Set([...cities, ...active.keys()])].sort().map((code) => ({ code })),
+  }));
   app.get('/internal/cities/:code/active-feed', async (req, reply) => {
     const feed = active.get((req.params as { code: string }).code);
     return feed === undefined ? reply.status(404).send({ title: 'Not found', status: 404 }) : feed;
@@ -61,5 +67,5 @@ export async function startTransitStub(): Promise<TransitStub> {
     }
   });
   const url = await app.listen({ port: 0, host: '127.0.0.1' });
-  return { url, active, broken, requests, close: () => app.close() };
+  return { url, active, cities, broken, requests, close: () => app.close() };
 }

@@ -47,11 +47,20 @@ Notes:
 
 ## 2. Hexagon grid
 
-Per city, once (and when bounds change): `polygonToCells(bounds, h3_resolution)` with h3-js,
-insert into `transit.hex_cells` with `cellToLatLng` as centroid, and the boundary replaces the
-seeded rectangle in `cities.bounds`. Boundaries: OSM relations 336075 (Warsaw) and 1529146
-(Vilnius), fetched through Nominatim and simplified to 0.0003 degrees, stored in
-`db/seed/reference/boundaries/*.geojson` (ODbL). Command: `pnpm transit:grid --city waw`.
+Per city, once (and when bounds change): `polygonToCells(bounds, h3_resolution)` with h3-js for
+every polygon of the boundary (a Polygon or a MultiPolygon), insert into `transit.hex_cells` with
+`cellToLatLng` as centroid; the boundary is stored in `cities.bounds` as a MultiPolygon (made
+valid with `ST_MakeValid`).
+
+- **Preset city:** Warsaw, OSM relation 336075, fetched through Nominatim and simplified to 0.0003
+  degrees, in `db/seed/reference/boundaries/waw.geojson` (ODbL). Command:
+  `pnpm transit:grid --city waw`.
+- **Cities added by the admin** (`POST /admin/cities`): the boundary comes from Nominatim
+  (`/search?featureType=settlement&polygon_geojson=1&polygon_threshold=0.0005`, at most one
+  request per second by its usage policy); the admin checks it on a map, and the grid is built in
+  the same request. A boundary whose area gives more than `MAX_GRID_CELLS` cells (default 30 000;
+  a region, not a city) is refused from its area first, before any cell is computed.
+
 Size at resolution 9: Warsaw 5 333 cells, Vilnius 4 339 (cells at these latitudes average
 about 0.097 km2). The command also recomputes the access stops of the city's validated and
 active feed versions; `mv_city_coverage` shows the new grid after the next activation (only the
@@ -147,8 +156,13 @@ waiting, trip past midnight, unreachable stop, origin next to the destination.
 
 ## 7. Car times: OSRM
 
-- One OSRM instance per city (MLD pipeline: `osrm-extract` with the car profile,
-  `osrm-partition`, `osrm-customize`) from a Geofabrik extract. Start `osrm-routed` with
+- The server of a city, in this order (`services/accessibility/src/car/routing.ts`): the one the
+  admin set (`accessibility.car_routing`), the configured own server (`OSRM_URLS`, e.g.
+  `waw=http://osrm-waw:5000`), the default server (`OSRM_DEFAULT_URL`, the public demo server in
+  production, paced to one request at a time and one per second); with none, maps of the city
+  answer 503 `car-routing-unavailable`.
+- An own server: MLD pipeline (`osrm-extract` with the car profile, `osrm-partition`,
+  `osrm-customize`) from a Geofabrik extract (`infra/osrm/build.sh`). Start `osrm-routed` with
   `--max-table-size` at least 1 001.
 - Request `table/v1/driving/{origin};{destinations}?sources=0&annotations=duration` in chunks
   of at most 500 destinations (polyline-encoded coordinates keep the URL short), a few chunks in

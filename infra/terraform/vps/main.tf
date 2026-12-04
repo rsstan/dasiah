@@ -10,6 +10,8 @@ locals {
   db_roles = ["postgres", "app_admin", "svc_identity", "svc_transit", "svc_accessibility", "svc_places", "reporting"]
   site     = var.domain == "" ? ":80" : var.domain
   origin   = var.domain == "" ? "http://${var.host}" : "https://${var.domain}"
+  # Grafana on its own name, only with a domain (it needs a certificate and an A record).
+  grafana = var.monitoring && var.domain != "" ? "grafana.${var.domain}" : ""
 
   env_file = join("\n", [
     "# Written by infra/terraform/vps; do not edit on the server (the next apply replaces it).",
@@ -32,21 +34,30 @@ locals {
     "WEB_ORIGIN=${local.origin}",
     # Refresh cookies need HTTPS to be stored by browsers; without a domain sessions do not survive a reload.
     "COOKIE_SECURE=${var.domain == "" ? "false" : "true"}",
-    # Own OSRM per city where requested (Compose services osrm-<city>), otherwise the public demo
-    # server (osrm_public) or the stand-in; one table request at a time towards the public server.
-    "CONTAINER_OSRM_URL_WAW=${local.osrm_url["waw"]}",
-    "CONTAINER_OSRM_URL_VNO=${local.osrm_url["vno"]}",
-    "CONTAINER_OSRM_PARALLEL=${var.osrm_public ? 1 : 4}",
-    "CONTAINER_OSRM_MIN_INTERVAL_MS=${var.osrm_public ? 1000 : 0}",
-    "CONTAINER_GEOCODER_URL=${var.geocoder_url == "" ? "http://geocoder-stub:2322" : var.geocoder_url}",
+    # Car routing: own OSRM for osrm_cities (Compose services osrm-<city>); every other city,
+    # including those an admin adds, uses osrm_default_url, paced to the public server's policy
+    # (one request at a time, one per second). The admin can set another server per city.
+    "CONTAINER_OSRM_URLS=${join(",", [for c in var.osrm_cities : "${c}=http://osrm-${c}:5000"])}",
+    "CONTAINER_OSRM_DEFAULT_URL=${var.osrm_default_url}",
+    "CONTAINER_OSRM_PARALLEL=4",
+    "CONTAINER_OSRM_MIN_INTERVAL_MS=0",
+    "CONTAINER_OSRM_DEFAULT_PARALLEL=1",
+    "CONTAINER_OSRM_DEFAULT_MIN_INTERVAL_MS=1000",
+    "CONTAINER_GEOCODER_URL=${var.geocoder_url}",
+    # Monitoring (profile `monitoring`): Grafana's admin password and its address.
+    "GRAFANA_ADMIN_PASSWORD=${random_password.grafana.result}",
+    "GRAFANA_SITE_ADDRESS=${local.grafana == "" ? "http://grafana.localhost" : local.grafana}",
+    "GRAFANA_ROOT_URL=${local.grafana == "" ? "http://localhost:3000" : "https://${local.grafana}"}",
+    "GRAFANA_COOKIE_SECURE=${local.grafana == "" ? "false" : "true"}",
+    # Alerts (B.9): Telegram, and the dead man's switch of the external check.
+    "ALERT_TELEGRAM_BOT_TOKEN=${var.telegram_bot_token}",
+    "ALERT_TELEGRAM_CHAT_ID=${var.telegram_chat_id}",
+    "ALERT_DEADMAN_URL=${var.deadman_url}",
     "",
   ])
 
-  public_osrm = "https://router.project-osrm.org"
-  fallback    = var.osrm_public ? local.public_osrm : "http://osrm-stub:5000"
-  osrm_url    = { for c in ["waw", "vno"] : c => contains(var.osrm_cities, c) ? "http://osrm-${c}:5000" : local.fallback }
-
-  compose = "docker compose -p heatmap --env-file ${var.app_dir}/.env.vps -f infra/compose/docker-compose.yml -f infra/compose/vps.yml --profile full"
+  # The monitoring file is always given; its services start only with the profile `monitoring`.
+  compose = "docker compose -p heatmap --env-file ${var.app_dir}/.env.vps -f infra/compose/docker-compose.yml -f infra/compose/monitoring.yml -f infra/compose/vps.yml --profile full${var.monitoring ? " --profile monitoring" : ""}"
 }
 
 resource "random_password" "db" {
@@ -57,6 +68,11 @@ resource "random_password" "db" {
 
 resource "random_password" "rabbitmq" {
   length  = 32
+  special = false
+}
+
+resource "random_password" "grafana" {
+  length  = 24
   special = false
 }
 
@@ -71,7 +87,7 @@ resource "tls_private_key" "jwt" {
 
 resource "terraform_data" "deploy" {
   # Redeploy when the code version or the configuration changes.
-  triggers_replace = [var.git_ref, sha256(local.env_file), var.host, join(",", var.osrm_cities)]
+  triggers_replace = [var.git_ref, sha256(local.env_file), var.host, join(",", var.osrm_cities), var.monitoring]
 
   connection {
     type        = "ssh"
@@ -116,6 +132,9 @@ resource "terraform_data" "deploy" {
       # Own OSRM for the requested cities: data prepared once (download + extract), then the
       # service started by name (profile osrm is not active, naming a service starts it anyway).
       "for city in ${join(" ", var.osrm_cities)}; do [ -f infra/osrm/data/$city/.ready ] || sudo infra/osrm/build.sh $city; sudo ${local.compose} up -d osrm-$city; done",
+      # Monitoring switched off: its containers go (their data volumes stay); switched on, the
+      # profile above starts them with the rest.
+      "${var.monitoring ? "true" : "sudo infra/compose/monitoring-off.sh heatmap"}",
       "sudo ${local.compose} up -d --build --wait --wait-timeout 900",
       # Images and build cache of earlier deployments.
       "sudo docker image prune -f > /dev/null && sudo docker builder prune -f --filter until=168h > /dev/null",

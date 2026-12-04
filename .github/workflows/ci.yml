@@ -16,7 +16,7 @@ permissions:
 jobs:
   # A push runs only this job; everything else runs on pull requests (and on demand).
   lint:
-    name: lint
+    name: lint, dependency audit
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -26,6 +26,8 @@ jobs:
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      # Known vulnerabilities in any dependency, dev tools included: critical or high fails.
+      - run: pnpm deps:audit
 
   check:
     name: typecheck, unit tests, web build
@@ -91,6 +93,14 @@ jobs:
           name: mutation-report
           path: reports/mutation
           retention-days: 90
+
+  monitoring:
+    name: monitoring configuration (Prometheus, alert rules, Alertmanager, Loki, Alloy)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/monitoring-check.sh
 
   contracts:
     name: contracts (lint, generated code up to date)

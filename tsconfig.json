@@ -13,6 +13,7 @@
     "scripts/**/*.ts",
     "db/**/*.ts",
     "contracts/**/*.ts",
+    "infra/**/*.ts",
     "*.config.ts"
   ],
   "exclude": ["**/node_modules", "apps/web"]

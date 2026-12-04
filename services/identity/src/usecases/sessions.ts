@@ -1,9 +1,8 @@
 // Starting a session: a new refresh token (stored hashed) plus an access token.
-import type { Kysely } from 'kysely';
+import type { Database } from '@heatmap/common';
 import type { AppContext, ClientInfo } from '../context.ts';
 import { newRefreshToken } from '../domain/tokens.ts';
 import { insertRefreshToken } from '../repositories/refresh-tokens.ts';
-import type { IdentityDb } from '../repositories/schema.ts';
 import type { UserRecord } from '../repositories/users.ts';
 
 export interface IssuedTokens {
@@ -16,7 +15,7 @@ export interface IssuedTokens {
 
 export async function startSession(
   ctx: AppContext,
-  db: Kysely<IdentityDb>,
+  db: Database,
   user: Pick<UserRecord, 'userId' | 'role'>,
   client: ClientInfo,
 ): Promise<IssuedTokens> {

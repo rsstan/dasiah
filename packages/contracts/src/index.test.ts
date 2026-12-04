@@ -1,3 +1,5 @@
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import addFormatsModule from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 import { EVENT_TYPES, openApiDocuments, routes, topology, validateEvent } from './index.ts';
 
@@ -29,7 +31,7 @@ function gatewayOperation(method: string, path: string): Operation {
 
 describe('gateway route table', () => {
   it('has every public operation of the contracts and no internal path', () => {
-    expect(routes).toHaveLength(24);
+    expect(routes).toHaveLength(32);
     expect(routes.some((r) => r.path.startsWith('/internal') || r.path.startsWith('/.well-known'))).toBe(false);
     expect(new Set(routes.map((r) => r.operationId)).size).toBe(routes.length);
   });
@@ -52,6 +54,9 @@ describe('gateway route table', () => {
       rateLimit: { perMinute: 20, anonymousPerMinute: 6 },
     });
     expect(routes.filter((r) => r.path.startsWith('/admin')).every((r) => r.access === 'admin')).toBe(true);
+    // Cities are added by the admin in transit-data; their car routing is set in accessibility.
+    expect(find('POST', '/admin/cities')).toMatchObject({ service: 'transit-data', access: 'admin' });
+    expect(find('PUT', '/admin/car-routing/{cityCode}')).toMatchObject({ service: 'accessibility', access: 'admin' });
   });
 
   it('documents 401/403/429 at the gateway and hides the identity headers', () => {
@@ -114,4 +119,31 @@ describe('events', () => {
     expect(validateEvent({ ...feedActivated, time: 'yesterday' })).toMatchObject({ ok: false });
     expect(validateEvent('not an object')).toMatchObject({ ok: false });
   });
+});
+
+describe('examples of the public API (shown in Swagger UI at /api/docs)', () => {
+  const addFormats = addFormatsModule as unknown as (ajv: Ajv2020) => Ajv2020;
+  const ajv = addFormats(new Ajv2020({ allErrors: true, strict: false }));
+  const operations = Object.entries(
+    openApiDocuments.gateway.paths as Record<
+      string,
+      Record<string, { requestBody?: { content: Record<string, { schema: object; example?: unknown }> } }>
+    >,
+  ).flatMap(([path, item]) =>
+    Object.entries(item)
+      .filter(([method]) => ['post', 'patch', 'put'].includes(method))
+      .map(([method, op]) => ({
+        name: `${method.toUpperCase()} ${path}`,
+        body: op.requestBody?.content['application/json'],
+      })),
+  );
+
+  it.each(operations.filter((o) => o.body !== undefined))(
+    '$name has a request example that matches its schema',
+    ({ body }) => {
+      expect(body?.example).toBeDefined();
+      const validate = ajv.compile(body?.schema ?? {});
+      expect(validate(body?.example), ajv.errorsText(validate.errors)).toBe(true);
+    },
+  );
 });

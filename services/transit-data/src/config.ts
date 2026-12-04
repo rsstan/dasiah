@@ -1,9 +1,17 @@
 // Environment of the transit-data service, validated at start-up (the process stops on any problem).
-import { baseConfigSchema, databaseConfigSchema, loadConfig, messagingConfigSchema, z } from '@heatmap/common';
+import {
+  baseConfigSchema,
+  cacheConfigSchema,
+  databaseConfigSchema,
+  loadConfig,
+  messagingConfigSchema,
+  z,
+} from '@heatmap/common';
 
 export const configSchema = baseConfigSchema
   .extend(databaseConfigSchema.shape)
   .extend(messagingConfigSchema.shape)
+  .extend(cacheConfigSchema.shape)
   .extend({
     /** Raw archives and timetable artifacts. `s3` comes with the cloud deployment. */
     STORAGE_DRIVER: z.enum(['fs']).default('fs'),
@@ -18,6 +26,11 @@ export const configSchema = baseConfigSchema
      * city?); 1 = never, the share is only logged as a warning.
      */
     MAX_STOPS_OUTSIDE_SHARE: z.coerce.number().min(0).max(1).default(1),
+    /** Nominatim instance for the boundary of a city the admin adds (usage policy: 1 request/s). */
+    BOUNDARY_SEARCH_URL: z.url({ protocol: /^https?$/ }).default('https://nominatim.openstreetmap.org'),
+    BOUNDARY_SEARCH_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
+    /** Largest grid of a new city: a city, not a region (about 5 300 cells for Warsaw at resolution 9). */
+    MAX_GRID_CELLS: z.coerce.number().int().min(1).default(30_000),
     TRUST_PROXY: z.stringbool().default(true),
   });
 

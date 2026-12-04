@@ -55,7 +55,8 @@ beforeAll(async () => {
     startBroker(),
     startTransitStub(),
   ]);
-  transit.active.set('waw', feed(1)); // vno has no active feed
+  transit.active.set('waw', feed(1));
+  transit.cities.add('vno'); // listed by transit-data, no active feed
   const config = loadServiceConfig({
     SERVICE_NAME: 'accessibility',
     PORT: '3003',
@@ -63,7 +64,6 @@ beforeAll(async () => {
     DATABASE_URL: db.url('svc_accessibility'),
     AMQP_URL: broker.url,
     TRANSIT_URL: transit.url,
-    CITIES: 'waw,vno',
     TRANSIT_TIMEOUT_MS: '2000',
     TIMETABLE_RETRY_MS: '200',
   });
@@ -191,5 +191,14 @@ describe('cities without a timetable', () => {
     expect(service.ctx.timetables.current('waw')?.feedVersionId).toBe(3);
     const rows = await snapshotRows();
     expect(rows.filter((r) => r.is_current).map((r) => r.feed_version_id)).toEqual([3, 9]);
+  });
+});
+
+describe('cities added later', () => {
+  it('loads the timetable of a city an admin added after the start, with the next retry round', async () => {
+    expect(service.ctx.cities.isListed('lod')).toBe(false);
+    transit.active.set('lod', { ...feed(11), cityCode: 'lod' });
+    await eventually('lod loaded', () => service.ctx.timetables.current('lod')?.feedVersionId === 11);
+    expect(service.ctx.cities.isListed('lod')).toBe(true);
   });
 });

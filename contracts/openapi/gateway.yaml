@@ -26,6 +26,8 @@ tags:
     description: Served by accessibility
   - name: calculations
     description: Served by accessibility
+  - name: car-routing
+    description: Served by accessibility
   - name: geocoding
     description: Served by places
   - name: places
@@ -52,6 +54,11 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/RegisterRequest"
+            example:
+              email: ann@example.com
+              password: correct-horse-battery
+              displayName: Ann
+              locale: en
       responses:
         "201":
           description: Account created. The user signs in with `/auth/login`.
@@ -91,6 +98,9 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/LoginRequest"
+            example:
+              email: ann@example.com
+              password: correct-horse-battery
       responses:
         "200":
           description: Signed in. The refresh token is set as a cookie.
@@ -258,6 +268,9 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/UpdateProfileRequest"
+            example:
+              displayName: Ann K.
+              locale: pl
       responses:
         "200":
           description: Updated profile.
@@ -301,6 +314,9 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/ChangePasswordRequest"
+            example:
+              currentPassword: correct-horse-battery
+              newPassword: staple-battery-horse-2
       responses:
         "200":
           description: Password changed; all previous sessions ended, a new one started.
@@ -574,6 +590,258 @@ paths:
       x-service: transit-data
       security:
         - bearerAuth: []
+  /admin/boundaries:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: searchBoundaries
+      summary: Find the administrative boundary of a city by name (OpenStreetMap Nominatim)
+      description: |
+        Candidates for a new city: name, country, centre, bounding box and the boundary polygon,
+        simplified. Places without a polygon are left out.
+      tags:
+        - admin
+      x-access: admin
+      x-rate-limit:
+        perMinute: 20
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 120
+          example: Vilnius
+      responses:
+        "200":
+          description: Candidates, best match first (at most 5).
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    maxItems: 5
+                    items:
+                      $ref: "#/components/schemas/BoundaryCandidate"
+                additionalProperties: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: transit-data
+      security:
+        - bearerAuth: []
+  /admin/cities:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listAdminCities
+      summary: Every city, disabled ones included, with its grid size and feed sources
+      tags:
+        - admin
+      x-access: admin
+      x-rate-limit:
+        perMinute: 60
+      responses:
+        "200":
+          description: Cities by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminCity"
+                additionalProperties: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: transit-data
+      security:
+        - bearerAuth: []
+    post:
+      operationId: createCity
+      summary: Add a city and build its grid
+      description: |
+        Stores the city with its boundary and builds the H3 grid inside it (cell centres inside
+        the boundary). The city is listed at once; maps can be computed after a feed of one of
+        its sources is imported and activated.
+      tags:
+        - admin
+      x-access: admin
+      x-rate-limit:
+        perMinute: 6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCityRequest"
+            example:
+              code: vno
+              name: Vilnius
+              countryCode: LT
+              timezone: Europe/Vilnius
+              h3Resolution: 9
+              boundary:
+                type: Polygon
+                coordinates:
+                  - - - 25.02
+                      - 54.57
+                    - - 25.48
+                      - 54.57
+                    - - 25.48
+                      - 54.83
+                    - - 25.02
+                      - 54.83
+                    - - 25.02
+                      - 54.57
+      responses:
+        "201":
+          description: The city with its grid.
+          headers:
+            Location:
+              $ref: "#/components/headers/Location"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/Unprocessable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: transit-data
+      security:
+        - bearerAuth: []
+  /admin/cities/{code}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/CityCodePath"
+    patch:
+      operationId: updateCity
+      summary: Rename a city, or hide it from users (disable) and show it again
+      tags:
+        - admin
+      x-access: admin
+      x-rate-limit:
+        perMinute: 20
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCityRequest"
+            example:
+              isEnabled: false
+      responses:
+        "200":
+          description: The city after the change.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminCity"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: transit-data
+      security:
+        - bearerAuth: []
+  /admin/cities/{code}/feed-sources:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - $ref: "#/components/parameters/CityCodePath"
+    post:
+      operationId: createFeedSource
+      summary: Add a GTFS feed source (download address) to a city
+      tags:
+        - admin
+      x-access: admin
+      x-rate-limit:
+        perMinute: 6
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FeedSource"
+            example:
+              code: vno_vvt
+              name: Vilnius public transport (stops.lt)
+              url: https://www.stops.lt/vilnius/vilnius/gtfs.zip
+              license: Open data of Vilnius city
+      responses:
+        "201":
+          description: The source; import its feed with `POST /admin/feed-sources/{code}/import`.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FeedSource"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: transit-data
+      security:
+        - bearerAuth: []
   /legend:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -638,6 +906,13 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CalculationRequest"
+            example:
+              cityCode: waw
+              origin:
+                lat: 52.2297
+                lon: 21.0122
+              time: 08:00
+              windowMinutes: 30
       responses:
         "200":
           description: Cache hit.
@@ -758,6 +1033,122 @@ paths:
           $ref: "#/components/responses/ServiceUnavailable"
       x-service: accessibility
       security: []
+  /admin/car-routing:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+    get:
+      operationId: listCarRouting
+      summary: Car routing (OSRM) of every city and where its address comes from
+      tags:
+        - car-routing
+      x-access: admin
+      x-rate-limit:
+        perMinute: 60
+      responses:
+        "200":
+          description: One entry per enabled city of transit-data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CarRouting"
+                additionalProperties: false
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: accessibility
+      security:
+        - bearerAuth: []
+  /admin/car-routing/{cityCode}:
+    parameters:
+      - $ref: "#/components/parameters/CorrelationId"
+      - name: cityCode
+        in: path
+        required: true
+        schema:
+          $ref: "#/components/schemas/CityCode"
+    put:
+      operationId: setCarRouting
+      summary: Use this OSRM server for the car times of a city
+      description: |
+        The address is used for the next maps of the city; maps computed before keep their car
+        times until they expire.
+      tags:
+        - car-routing
+      x-access: admin
+      x-rate-limit:
+        perMinute: 20
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetCarRoutingRequest"
+            example:
+              osrmUrl: https://router.project-osrm.org
+      responses:
+        "200":
+          description: The car routing of the city now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarRouting"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: accessibility
+      security:
+        - bearerAuth: []
+    delete:
+      operationId: resetCarRouting
+      summary: Forget the address set by the admin; the configured or default server is used again
+      tags:
+        - car-routing
+      x-access: admin
+      x-rate-limit:
+        perMinute: 20
+      responses:
+        "200":
+          description: The car routing of the city now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CarRouting"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+      x-service: accessibility
+      security:
+        - bearerAuth: []
   /geocode:
     parameters:
       - $ref: "#/components/parameters/CorrelationId"
@@ -865,6 +1256,14 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/CreatePlaceRequest"
+            example:
+              kind: home
+              label: Home
+              addressText: Marszałkowska 1, Warszawa
+              cityCode: waw
+              location:
+                lat: 52.2297
+                lon: 21.0122
       responses:
         "201":
           description: Saved.
@@ -940,6 +1339,8 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/UpdatePlaceRequest"
+            example:
+              label: Parents' home
       responses:
         "200":
           description: Updated place.
@@ -1244,6 +1645,86 @@ components:
       type: string
       minLength: 3
       maxLength: 300
+    AdminCity:
+      type: object
+      required:
+        - code
+        - name
+        - countryCode
+        - timezone
+        - h3Resolution
+        - bounds
+        - isEnabled
+        - cellCount
+        - activeFeed
+        - feedSources
+      properties:
+        code:
+          $ref: "#/components/schemas/CityCode"
+        name:
+          type: string
+        countryCode:
+          type: string
+          pattern: ^[A-Z]{2}$
+        timezone:
+          type: string
+        h3Resolution:
+          type: integer
+          minimum: 7
+          maximum: 10
+        bounds:
+          $ref: "#/components/schemas/BoundingBox"
+        isEnabled:
+          type: boolean
+        cellCount:
+          type: integer
+          minimum: 0
+          description: Cells of the grid.
+        activeFeed:
+          oneOf:
+            - $ref: "#/components/schemas/ActiveFeed"
+            - type: "null"
+        feedSources:
+          type: array
+          items:
+            $ref: "#/components/schemas/FeedSource"
+      additionalProperties: false
+    BoundaryCandidate:
+      type: object
+      required:
+        - osmId
+        - name
+        - displayName
+        - countryCode
+        - center
+        - bounds
+        - boundary
+      properties:
+        osmId:
+          type: string
+          description: OpenStreetMap object, e.g. `relation/1529146`.
+          examples:
+            - relation/1529146
+        name:
+          type: string
+          examples:
+            - Vilnius
+        displayName:
+          type: string
+          examples:
+            - Vilnius, Vilnius city municipality, Vilnius County, Lithuania
+        countryCode:
+          oneOf:
+            - type: string
+              pattern: ^[A-Z]{2}$
+            - type: "null"
+        center:
+          $ref: "#/components/schemas/Coordinates"
+        bounds:
+          $ref: "#/components/schemas/BoundingBox"
+        boundary:
+          $ref: "#/components/schemas/GeoJsonArea"
+      additionalProperties: false
     BoundingBox:
       type: object
       description: West, south, east, north in degrees (WGS 84).
@@ -1368,6 +1849,32 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/CellResult"
+      additionalProperties: false
+    CarRouting:
+      type: object
+      required:
+        - cityCode
+        - osrmUrl
+        - source
+      properties:
+        cityCode:
+          $ref: "#/components/schemas/CityCode"
+        osrmUrl:
+          oneOf:
+            - type: string
+              format: uri
+            - type: "null"
+          description: OSRM server used for the car times; null when the city has none.
+        source:
+          type: string
+          enum:
+            - admin
+            - configuration
+            - default
+            - none
+          description: |
+            `admin`: set here; `configuration`: OSRM_URLS of the service (own server);
+            `default`: OSRM_DEFAULT_URL (public demo server); `none`: maps of the city cannot be computed.
       additionalProperties: false
     CellResult:
       type: object
@@ -1502,6 +2009,37 @@ components:
           minimum: -180
           maximum: 180
       additionalProperties: false
+    CreateCityRequest:
+      type: object
+      required:
+        - code
+        - name
+        - countryCode
+        - timezone
+        - boundary
+      properties:
+        code:
+          $ref: "#/components/schemas/CityCode"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        countryCode:
+          type: string
+          pattern: ^[A-Z]{2}$
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: IANA time zone, e.g. Europe/Vilnius.
+        h3Resolution:
+          type: integer
+          minimum: 7
+          maximum: 10
+          default: 9
+        boundary:
+          $ref: "#/components/schemas/GeoJsonArea"
+      additionalProperties: false
     CreatePlaceRequest:
       type: object
       required:
@@ -1537,6 +2075,30 @@ components:
       format: email
       maxLength: 254
       description: Case-insensitive; stored once per account.
+    FeedSource:
+      type: object
+      required:
+        - code
+        - name
+        - url
+        - license
+      properties:
+        code:
+          $ref: "#/components/schemas/FeedSourceCode"
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        url:
+          type: string
+          format: uri
+          pattern: ^https?://
+          maxLength: 500
+        license:
+          type: string
+          minLength: 1
+          maxLength: 300
+      additionalProperties: false
     FeedSourceCode:
       type: string
       pattern: ^[a-z0-9_]+$
@@ -1630,6 +2192,24 @@ components:
           type: number
           minimum: -180
           maximum: 180
+      additionalProperties: false
+    GeoJsonArea:
+      type: object
+      description: GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84).
+      required:
+        - type
+        - coordinates
+      properties:
+        type:
+          type: string
+          enum:
+            - Polygon
+            - MultiPolygon
+        coordinates:
+          type: array
+          minItems: 1
+          items:
+            type: array
       additionalProperties: false
     H3Cell:
       type: string
@@ -1877,6 +2457,17 @@ components:
           type: string
           format: date-time
       additionalProperties: false
+    SetCarRoutingRequest:
+      type: object
+      required:
+        - osrmUrl
+      properties:
+        osrmUrl:
+          type: string
+          format: uri
+          pattern: ^https?://
+          maxLength: 300
+      additionalProperties: false
     TokenResponse:
       type: object
       required:
@@ -1894,6 +2485,18 @@ components:
           type: integer
           minimum: 1
           description: Lifetime of the access token in seconds.
+      additionalProperties: false
+    UpdateCityRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        isEnabled:
+          type: boolean
+          description: A disabled city is not listed to users and gets no maps.
       additionalProperties: false
     UpdatePlaceRequest:
       type: object

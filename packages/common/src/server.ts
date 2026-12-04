@@ -22,6 +22,9 @@ import { isDatabaseOverload } from './db.ts';
 import { AppError, ServiceUnavailableError, TooManyRequestsError } from './errors.ts';
 import type { Logger } from './logger.ts';
 import { stopTracing } from './tracing.ts';
+import { httpRequests, metrics } from './metrics.ts';
+
+export const METRICS_PATH = '/metrics';
 
 export type ReadinessCheck = () => Promise<void>;
 
@@ -167,13 +170,16 @@ export function createServer({
 
   app.addHook('onResponse', (req, reply, done) => {
     const route = req.routeOptions.url ?? 'unmatched';
+    if (route !== METRICS_PATH) {
+      httpRequests.observe({ method: req.method, route, status: String(reply.statusCode) }, reply.elapsedTime / 1000);
+    }
     const fields = {
       method: req.method,
       route,
       status: reply.statusCode,
       duration_ms: Math.round(reply.elapsedTime),
     };
-    if (route.startsWith('/health/')) {
+    if (route.startsWith('/health/') || route === METRICS_PATH) {
       req.log.debug(fields, 'request completed');
     } else if (reply.statusCode >= 500) {
       req.log.error(fields, 'request completed');
@@ -216,6 +222,9 @@ export function createServer({
   );
 
   app.get('/health/live', async () => ({ status: 'ok' as const }));
+
+  // Inside the network only: the gateway does not route it and the web server does not expose it.
+  app.get(METRICS_PATH, async (_req, reply) => reply.type(metrics.contentType).send(await metrics.metrics()));
 
   app.get('/health/ready', async (_req, reply) => {
     const checks: Record<string, { status: 'ok' | 'unavailable'; detail?: string }> = {};

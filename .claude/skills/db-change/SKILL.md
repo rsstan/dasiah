@@ -46,7 +46,7 @@ description: Add or change database objects (tables, columns, indexes, views, tr
 7. Run: `pnpm db:migrate`, then down one step and up again, `pnpm db:seed`, `pnpm db:smoke`,
    `pnpm db:dict`.
 8. Review the diff of `docs/db/data-dictionary.md`, especially the Privileges section. Update
-   `docs/03-database.md` if a rule, index, view or routine was added, and regenerate Kysely types.
+   `docs/03-database.md` if a rule, index, view or routine was added, and update the Drizzle tables in `services/<name>/src/repositories/schema.ts` (the schema consistency test fails until they match).
 
 ## Changing existing data safely
 
