@@ -1,8 +1,39 @@
 # Back end
 
+> [!TIP]
+> **Production: https://dasiah.app** — the back end described here runs there; try it in the
+> browser, no installation needed.
+>
+> | What | Where |
+> | --- | --- |
+> | The application | **https://dasiah.app** |
+> | API documentation (Swagger UI, every public operation with examples) | **https://dasiah.app/api/docs** |
+> | OpenAPI document of the API | https://dasiah.app/api/docs/json |
+> | Health of the gateway and every service (Redis, identity, transit-data, accessibility, places) | https://dasiah.app/health |
+> | Monitoring: Grafana (dashboards "Services", "Server and containers", "Logs") | https://grafana.dasiah.app (sign-in required) |
+>
+> Two requests to try from a terminal:
+>
+> ```bash
+> curl https://dasiah.app/api/v1/cities          # cities with the validity of their timetable
+> curl -X POST https://dasiah.app/api/v1/calculations -H 'content-type: application/json' \
+>   -d '{"cityCode":"waw","origin":{"lat":52.2297,"lon":21.0122}}'   # a map of Warsaw
+> ```
+>
+> **Accounts:** register on the site, or use the demo accounts `demo.user@example.com` and
+> `demo.admin@example.com` (the admin sees the Admin page: cities, feeds, car routing). Passwords
+> are not in the repository: the owner gets them from `terraform output -raw demo_password` and
+> `terraform output -raw grafana_password` (Grafana user `admin`).
+>
+> **What runs there:**
+> - the gateway, the four services, PostgreSQL + PostGIS, RabbitMQ, Redis, own OSRM for Warsaw,
+>   and the optional monitoring, all in Docker on one Hetzner Cloud server;
+> - the real timetable of Warsaw;
+> - set up by Terraform, updated by the CI/CD pipeline ([cloud.md](cloud.md), [cicd.md](cicd.md)).
+
 > [!WARNING]
 > **Work in progress.** This document grows with phase B of [docs/plan.md](../docs/plan.md);
-> sections are added as the steps are done (2026-12-01).
+> sections are added as the steps are done.
 
 How the services are built, how to run them and where each back-end criterion is met:
 [microservices.md](microservices.md). This document explains the inside of a service.
