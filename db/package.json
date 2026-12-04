@@ -1,0 +1,13 @@
+{
+  "name": "@heatmap/db-tools",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Database tooling of the tools image (db-init): migrations (db/tools), reference and demo data (db/seed). Its own package so the image installs only this, not the repository's development tools.",
+  "dependencies": {
+    "@heatmap/identity": "workspace:*",
+    "h3-js": "4.5.0",
+    "node-pg-migrate": "9.0.0",
+    "pg": "8.23.1"
+  }
+}

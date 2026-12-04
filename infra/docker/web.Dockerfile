@@ -19,5 +19,12 @@ ARG VITE_MAP_STYLE_URL=
 RUN pnpm --filter @heatmap/web run build
 
 FROM caddy:2.11.9-alpine
+# Caddy runs as an unprivileged user. Ports 80 and 443 need no capability: Docker lets processes
+# in a container bind low ports (net.ipv4.ip_unprivileged_port_start=0). /data (certificates) and
+# /config belong to that user; on a VPS they are volumes, see the web-volumes job in vps.yml.
+RUN addgroup -S -g 10001 caddy && adduser -S -D -H -u 10001 -G caddy caddy \
+    && chown -R caddy:caddy /data /config
 COPY infra/web/Caddyfile /etc/caddy/Caddyfile
 COPY --from=build /app/apps/web/dist /srv
+USER caddy
+EXPOSE 80 443

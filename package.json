@@ -41,6 +41,7 @@
     "web:analyze": "pnpm --filter @heatmap/web run analyze",
     "full:up": "pnpm -s compose --profile full up -d --build --wait --wait-timeout 600",
     "full:down": "pnpm -s compose --profile full down",
+    "debug:up": "pnpm -s compose -f infra/compose/debug.yml --profile full up -d --build --wait --wait-timeout 600",
     "monitoring:up": "pnpm -s compose --profile monitoring up -d --wait",
     "monitoring:down": "infra/compose/monitoring-off.sh heatmap",
     "monitoring:check": "scripts/monitoring-check.sh",

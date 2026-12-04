@@ -36,6 +36,7 @@ export interface Service {
 
 export async function createService(config: Config, logger: Logger): Promise<Service> {
   const pool = createPool({
+    logger,
     connectionString: config.DATABASE_URL,
     applicationName: config.SERVICE_NAME,
     max: config.DB_POOL_MAX,

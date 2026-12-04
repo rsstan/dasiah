@@ -1,0 +1,26 @@
+# Debug override for the `full` stack: every Node service starts with the inspector open, so a
+# debugger (VS Code "Attach", Chrome chrome://inspect) can connect to the service running in its
+# container. Inspector ports are bound to 127.0.0.1 only: the inspector runs any code it is sent.
+#   pnpm debug:up      then attach to 127.0.0.1:9229 (gateway), 9231 (identity), 9232
+#                      (transit-data), 9233 (accessibility), 9234 (places)
+# Never on a server (vps.yml does not include it); logs at debug level.
+x-debug: &debug
+  LOG_LEVEL: debug
+  NODE_OPTIONS: --inspect=0.0.0.0:9229
+
+services:
+  gateway:
+    environment: *debug
+    ports: ['127.0.0.1:9229:9229']
+  identity:
+    environment: *debug
+    ports: ['127.0.0.1:9231:9229']
+  transit-data:
+    environment: *debug
+    ports: ['127.0.0.1:9232:9229']
+  accessibility:
+    environment: *debug
+    ports: ['127.0.0.1:9233:9229']
+  places:
+    environment: *debug
+    ports: ['127.0.0.1:9234:9229']

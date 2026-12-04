@@ -22,6 +22,8 @@ RUN --mount=type=cache,id=pnpm-store,target=/root/.local/share/pnpm/store \
 # ---------------------------------------------------------------- runtime
 FROM node:${NODE_VERSION}-alpine AS runtime
 ARG SERVICE
+# The port the service listens on (its PORT variable); documented by EXPOSE, set at run time.
+ARG PORT=3000
 ENV NODE_ENV=production
 WORKDIR /app
 COPY --from=deps --chown=root:root /app /app
@@ -32,6 +34,7 @@ COPY --chown=root:root ${SERVICE}/src ${SERVICE}/src
 USER node
 WORKDIR /app/${SERVICE}
 ENV HOST=0.0.0.0
+EXPOSE ${PORT}
 HEALTHCHECK --interval=10s --timeout=3s --start-period=60s --retries=5 \
   CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/health/ready" || exit 1
 CMD ["node", "--import", "@heatmap/common/otel", "src/main.ts"]

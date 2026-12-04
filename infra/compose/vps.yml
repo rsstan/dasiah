@@ -13,9 +13,6 @@ services:
     restart: unless-stopped
   jaeger:
     ports: !reset []
-    # Traces are kept in memory; at the limit it restarts empty instead of taking the server's memory.
-    mem_limit: 1g
-    restart: unless-stopped
   # Own car routing (osrm_cities): reachable inside only. Published ports would bypass the firewall,
   # because Docker writes its own rules in front of ufw.
   osrm-waw:
@@ -39,7 +36,23 @@ services:
     ports: !reset []
   alertmanager:
     ports: !reset []
+  # Once, before Caddy starts: the certificate volumes were made when Caddy still ran as root;
+  # they now belong to its user (uid 10001, infra/docker/web.Dockerfile). Root for this one
+  # chown; it exits at once and is not restarted.
+  web-volumes:
+    profiles: [full]
+    image: ${IMAGE_REGISTRY:-heatmap}/web:${IMAGE_TAG:-local}
+    user: root
+    entrypoint: ['chown', '-R', '10001:10001', '/data', '/config']
+    network_mode: none
+    volumes:
+      - caddydata:/data
+      - caddyconfig:/config
+    restart: 'no'
   web:
+    depends_on:
+      web-volumes:
+        condition: service_completed_successfully
     environment:
       # A domain (example.org) makes Caddy obtain a TLS certificate; empty serves plain HTTP on :80.
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
@@ -54,3 +67,8 @@ services:
 volumes:
   caddydata:
   caddyconfig:
+
+networks:
+  # The databases, the broker and Redis have no way out to the internet on the server.
+  data:
+    internal: true

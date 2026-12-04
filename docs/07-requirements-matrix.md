@@ -119,3 +119,49 @@ Plan: `docs/plan.md`, phase B. Rows are added as the steps are done.
 | Central logs (ELK / Loki) | Loki and Grafana Alloy in the profile `monitoring` (`infra/monitoring/loki`, `infra/monitoring/alloy`), dashboard "Logs" | A request found in every service by its correlation id (local check; on the server after the deployment); `specs/backend.md#monitoring` | ready locally; on the VPS with the next deployment |
 | Alerting (Alertmanager) | `infra/monitoring/prometheus/alerts.yml` (4 rules + Watchdog), Alertmanager to Telegram (`infra/monitoring/alertmanager`), external uptime monitor and dead man's switch (owner's accounts) | `alerts.test.yml` (promtool), `pnpm monitoring:check` in CI; a stopped service gives a Telegram message and a resolved one (local check) | ready locally; external checks by the owner |
 | CI/CD with registry and automatic deployment, rollback | `.github/workflows/ci.yml` (jobs `images`, `deploy`), GitHub Container Registry, `infra/deploy/deploy.sh`, Terraform `deploy_public_key` | `scripts/deploy-test.sh` (good version deployed, broken one rolled back); a merge into `main` deploys (after the GitHub setup); `specs/backend.md#delivery-cicd` | ready; first automatic deployment after the setup |
+
+## CI/CD
+
+Plan: `docs/plan.md`, phase I (I.1). Details and the criterion-by-criterion list: `specs/cicd.md`.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| Documentation: diagram, tool, stages, artifacts, environments | `specs/cicd.md` | Document | ready |
+| CI with code checks, build, tests | `.github/workflows/ci.yml`: `lint`, `check`, `integration`, `contracts`, `database`, `e2e`, `monitoring` | Runs on pull requests and on `main` | ready |
+| CD | jobs `images` (GitHub Container Registry) and `deploy` (SSH, `infra/deploy/deploy.sh`) | `scripts/deploy-test.sh`; first automatic deployment after the GitHub setup | ready; deployment after setup |
+| Triggers, dependency cache, artifacts | `on: push / pull_request / workflow_dispatch`; `.github/actions/setup` (pnpm store cache), Docker layer cache; images, coverage, JUnit, e2e and mutation reports | Run summary and artifacts | ready; cache hit visible on the next run |
+| Reports: test counts, linter results | `scripts/ci-summary.ts` on the run's summary page | Run summary | ready; visible on the next run |
+| Deployment errors handled | `needs:` chain, `compose up --wait`, external health check, rollback | `scripts/deploy-test.sh` | ready |
+| Secrets in secure storage, static security analysis | GitHub Secrets; `pnpm audit` | `specs/cicd.md#security` | ready |
+| Maximum: advanced CD, containerization, observability, quality gates, IaC | rollback and migrations in CD; multi-stage images and Compose; Prometheus/Grafana/Loki, commit tags, Telegram notification; coverage and mutation thresholds, protected `main`; Terraform | `specs/cicd.md#advanced-directions` | ready |
+
+## Containerization
+
+Plan: `docs/plan.md`, phase I (I.2). Details and the criterion-by-criterion list: `specs/containerization.md`; measurements: `docs/evidence/containers.md`.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| Dockerfile per service, layer order, `.dockerignore`, ENV, volumes, `EXPOSE` | `infra/docker/*.Dockerfile`, `.dockerignore`, `infra/compose/docker-compose.yml` | `specs/containerization.md#images` | ready |
+| Size, caches removed, multi-stage | services 353-375 MB, web 103 MB, tools 452 MB (was 1.75 GB) | `docs/evidence/containers.md#image-sizes` | ready |
+| No secrets in images, non-root, versioned images | env at run time; `USER node` / `USER caddy`; pinned tags, `:<commit>` | `docs/evidence/containers.md#users-of-the-processes` | ready |
+| Compose: one command, `depends_on`, isolated networks, volumes, `.env`/`.env.example` | `docker-compose.yml` (networks edge, app, data, monitoring) | 16 end-to-end tests pass on it | ready |
+| Documentation: run, images, ENV, diagram, resources | `specs/containerization.md` | Document | ready |
+| Maximum: health checks, limits, graceful shutdown, restarts, JSON logs, override files, network isolation, Prometheus, central logs, debug mode, container metrics | `docker-compose.yml`, `vps.yml`, `e2e.yml`, `monitoring.yml`, `debug.yml` | cold start 50 s, stop 0.2 s exit 0, debugger attached (`docs/evidence/containers.md`) | ready |
+
+## Cloud
+
+Plan: `docs/plan.md`, phase I (I.3). Details and the criterion-by-criterion list: `specs/cloud.md`; results: `docs/evidence/cloud.md`.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| Deployed in a cloud, public URL | Hetzner Cloud server `cx43` (nbg1), https://dasiah.app | the site | ready |
+| Managed cloud services (one, maximum two) | Hetzner Object Storage (S3: GTFS archives, artifacts, backups), Hetzner Cloud Firewall; GitHub Container Registry | `storage.itest.ts`, probe against the real bucket, `terraform plan` | ready; on the server with the next `terraform apply` |
+| Secrets stored securely, none in the repository | Terraform sensitive variables and state on the owner's machine, root-only env file on the server, GitHub Secrets | `specs/cloud.md#secrets` | ready |
+| Documentation: setup, reproduction, architecture, resources | `specs/cloud.md` | Document | ready |
+| Network: firewall, ports | Cloud Firewall + ufw (22, 80, 443), only `web` publishes ports, internal `data` network | `specs/cloud.md#network-and-access` | ready; firewall with the next apply |
+| Reliability, fault tolerance | restart policies, health-gated deployments with rollback, nightly backups with a tested restore | `docs/evidence/cloud.md#fault-tolerance` | ready |
+| Monitoring and logging | Hetzner Console graphs; Prometheus, Grafana, Loki, Alertmanager | `specs/cloud.md#monitoring-and-logging` | ready |
+| Infrastructure as Code, reproducibility | Terraform `infra/terraform/vps` (+ `hcloud.tf`) | `terraform validate`, `terraform plan` | ready |
+| Security, least privilege, costs | `specs/cloud.md#security-and-least-privilege`, `#costs` | Document; prices from the Hetzner API | ready |
+| Evidence (screenshots) | `docs/evidence/cloud/` | taken by the owner | open |
+

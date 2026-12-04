@@ -10,5 +10,9 @@ terraform {
       source  = "hashicorp/tls"
       version = "~> 4.4"
     }
+    hcloud = {
+      source  = "hetznercloud/hcloud"
+      version = "~> 1.70.2"
+    }
   }
 }

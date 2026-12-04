@@ -22,12 +22,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm lint
+      - name: Linter results on the summary page
+        if: always()
+        run: |
+          mkdir -p reports
+          pnpm exec eslint . -f json -o reports/eslint.json || true
+          node scripts/ci-summary.ts lint reports/eslint.json >> "$GITHUB_STEP_SUMMARY"
       # Known vulnerabilities in any dependency, dev tools included: critical or high fails.
       - run: pnpm deps:audit
 
@@ -37,13 +39,12 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm typecheck
       - run: pnpm test
+      - name: Unit test counts on the summary page
+        if: always()
+        run: node scripts/ci-summary.ts tests "Unit tests" reports/junit.xml >> "$GITHUB_STEP_SUMMARY"
       - run: pnpm web:build
 
   integration:
@@ -52,16 +53,13 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       # Fails below the coverage thresholds of vitest.config.ts.
       - run: pnpm test:cov
-      - name: Coverage table on the summary page
+      - name: Test counts and coverage on the summary page
         if: always()
         run: |
+          node scripts/ci-summary.ts tests "Unit and integration tests" reports/junit.xml >> "$GITHUB_STEP_SUMMARY"
           if [ -f coverage/coverage-summary.json ]; then
             { echo '## Coverage'; echo; node scripts/coverage-summary.ts; } >> "$GITHUB_STEP_SUMMARY"
           fi
@@ -82,11 +80,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       # Fails below the mutation score of stryker.config.json.
       - run: pnpm test:mutation
       - uses: actions/upload-artifact@v7
@@ -110,11 +104,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - run: pnpm contracts:gen
       - run: pnpm contracts:lint
       - name: Generated files match the contracts
@@ -147,11 +137,7 @@ jobs:
       POSTGRES_PASSWORD: ci-superuser
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       - name: Generate role passwords for this run
         run: |
           for v in APP_ADMIN SVC_IDENTITY SVC_TRANSIT SVC_ACCESSIBILITY SVC_PLACES REPORTING; do
@@ -179,17 +165,16 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-      - run: corepack enable
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup
       # Builds the images and starts the stack with secrets generated for this run (.e2e/.env).
       - run: pnpm e2e:up
       - name: Mask the generated secrets
         run: grep -E '^(POSTGRES_PASSWORD|DB_PASSWORD_|RABBITMQ_PASSWORD|SEED_DEMO_PASSWORD)' .e2e/.env | cut -d= -f2- | sed 's/^/::add-mask::/'
       # Uses the Chrome preinstalled on the runner (channel chrome), no browser download.
       - run: pnpm e2e
+      - name: End-to-end test counts on the summary page
+        if: always()
+        run: node scripts/ci-summary.ts tests "End-to-end tests (Playwright)" tests/e2e/reports/junit.xml >> "$GITHUB_STEP_SUMMARY"
       - name: Load test scripts (short run) and rate limits
         run: |
           pnpm load capacity smoke
@@ -222,13 +207,23 @@ jobs:
     strategy:
       matrix:
         include:
-          - { name: tools, dockerfile: infra/docker/tools.Dockerfile, service: '' }
-          - { name: identity, dockerfile: infra/docker/service.Dockerfile, service: services/identity }
-          - { name: transit-data, dockerfile: infra/docker/service.Dockerfile, service: services/transit-data }
-          - { name: accessibility, dockerfile: infra/docker/service.Dockerfile, service: services/accessibility }
-          - { name: places, dockerfile: infra/docker/service.Dockerfile, service: services/places }
-          - { name: gateway, dockerfile: infra/docker/service.Dockerfile, service: apps/gateway }
-          - { name: web, dockerfile: infra/docker/web.Dockerfile, service: '' }
+          - { name: tools, dockerfile: infra/docker/tools.Dockerfile, service: '', port: '' }
+          - { name: identity, dockerfile: infra/docker/service.Dockerfile, service: services/identity, port: '3001' }
+          - {
+              name: transit-data,
+              dockerfile: infra/docker/service.Dockerfile,
+              service: services/transit-data,
+              port: '3002',
+            }
+          - {
+              name: accessibility,
+              dockerfile: infra/docker/service.Dockerfile,
+              service: services/accessibility,
+              port: '3003',
+            }
+          - { name: places, dockerfile: infra/docker/service.Dockerfile, service: services/places, port: '3004' }
+          - { name: gateway, dockerfile: infra/docker/service.Dockerfile, service: apps/gateway, port: '8080' }
+          - { name: web, dockerfile: infra/docker/web.Dockerfile, service: '', port: '' }
     steps:
       - uses: actions/checkout@v7
       - name: Registry path (lower case)
@@ -244,7 +239,9 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          build-args: ${{ matrix.service != '' && format('SERVICE={0}', matrix.service) || '' }}
+          build-args: |
+            ${{ matrix.service != '' && format('SERVICE={0}', matrix.service) || '' }}
+            ${{ matrix.port != '' && format('PORT={0}', matrix.port) || '' }}
           push: true
           tags: |
             ${{ env.REGISTRY }}/${{ matrix.name }}:${{ github.sha }}
@@ -301,3 +298,33 @@ jobs:
         run: ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" "docker logout ghcr.io" || true
       - name: The site answers
         run: curl -fsS --retry 5 --retry-delay 5 https://dasiah.app/health
+
+  notify:
+    name: pipeline result to Telegram
+    needs: [lint, check, integration, contracts, database, e2e, monitoring, images, deploy]
+    # Every run of main, also a failed or skipped one; only when the bot's secrets exist.
+    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    env:
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      RESULTS: >-
+        checks=${{ contains(join(needs.*.result, ','), 'failure') && 'failure' || 'success' }}
+        images=${{ needs.images.result }} deploy=${{ needs.deploy.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      COMMIT_TITLE: ${{ github.event.head_commit.message }}
+    steps:
+      - name: Send
+        if: env.TELEGRAM_BOT_TOKEN != '' && env.TELEGRAM_CHAT_ID != ''
+        run: |
+          case "$RESULTS" in
+            *deploy=success*) icon='✅ deployed' ;;
+            *failure*) icon='🔴 failed' ;;
+            *) icon='⚪ not deployed' ;;
+          esac
+          text="$icon: dasiah ${GITHUB_SHA::7} — ${COMMIT_TITLE%%$'\n'*}
+          $RESULTS
+          $RUN_URL"
+          curl -fsS -o /dev/null "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" --data-urlencode "text=${text}" \
+            --data-urlencode "disable_web_page_preview=true"

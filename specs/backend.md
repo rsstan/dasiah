@@ -2,10 +2,12 @@
 
 > [!WARNING]
 > **Work in progress.** This document grows with phase B of [docs/plan.md](../docs/plan.md);
-> sections are added as the steps are done (2026-12-01).
+> sections are added as the steps are done.
 
 How the services are built, how to run them and where each back-end criterion is met:
-[microservices.md](microservices.md). This document explains the inside of a service.
+[microservices.md](microservices.md). In production the back end runs at https://dasiah.app
+(API documentation: https://dasiah.app/api/docs, health: https://dasiah.app/health, monitoring:
+https://grafana.dasiah.app). This document explains the inside of a service.
 
 ## Contents
 
