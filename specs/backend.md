@@ -15,6 +15,7 @@ How the services are built, how to run them and where each back-end criterion is
 - [Repeated values](#repeated-values)
 - [Dependencies](#dependencies)
 - [Caching](#caching)
+- [Monitoring](#monitoring)
 
 ## API documentation
 
@@ -110,4 +111,20 @@ in [docs/06-runtime.md#caches](../docs/06-runtime.md#caches).
   test fails when the invalidation is removed), the legend and a map with its TTL
   ([calculations.itest.ts](../services/accessibility/src/calculation/calculations.itest.ts)), a
   repeated query without the geocoder ([places.itest.ts](../services/places/src/places.itest.ts)).
+
+## Monitoring
+
+Optional by design: one Compose profile, `monitoring`
+([monitoring.yml](../infra/compose/monitoring.yml)), off by default. The application does not
+depend on it: every service keeps its `/metrics` and writes its logs to stdout either way.
+
+| Where | On | Off |
+| --- | --- | --- |
+| Locally | `pnpm monitoring:up` (Prometheus at http://127.0.0.1:9090) | `pnpm monitoring:down` |
+| VPS (Terraform) | `monitoring = true`, `terraform apply` | `monitoring = false`, `terraform apply`: the containers go, their data volumes stay |
+
+Switching off removes exactly the containers labelled `heatmap.monitoring=true`
+([monitoring-off.sh](../infra/compose/monitoring-off.sh)). On the server none of them publishes a
+port. Contents grow with the plan: Prometheus now; metrics of the services, the server and the
+containers with Grafana dashboards next (B.7), central logs (B.8), alerts to Telegram (B.9).
 

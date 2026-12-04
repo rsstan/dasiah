@@ -155,6 +155,14 @@ root's development tools; it is never deployed.
   covers browser request -> gateway -> service -> PostgreSQL / OSRM / RabbitMQ -> consumer.
   Manual spans: `raptor.query`, `osrm.table.batch`, `gtfs.copy`, `gtfs.promote`.
 - **Health:** liveness and readiness endpoints; Compose healthchecks use readiness.
+- **Monitoring (optional):** the Compose profile `monitoring` in
+  `infra/compose/monitoring.yml` (decision of 2026-12-01, plan B.6a). Off by default; the
+  application runs the same without it (the services keep `/metrics` and log to stdout).
+  Locally `pnpm monitoring:up` / `pnpm monitoring:down` (Prometheus on http://127.0.0.1:9090); on
+  a VPS the Terraform variable `monitoring` (`true` starts the profile, `false` removes its
+  containers by the label `heatmap.monitoring=true` and keeps their data volumes). Contents:
+  Prometheus now; node-exporter, cAdvisor and Grafana (B.7), Loki and its collector (B.8),
+  Alertmanager (B.9).
 - **Evidence for the defence:** a Jaeger screenshot of one calculation trace and a log excerpt
   filtered by one `correlation_id` across three services go into `docs/evidence/`.
 

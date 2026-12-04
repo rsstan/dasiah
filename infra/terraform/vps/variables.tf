@@ -60,3 +60,10 @@ variable "geocoder_url" {
   type        = string
   default     = "https://photon.komoot.io"
 }
+
+variable "monitoring" {
+  description = "Start the optional monitoring (Compose profile `monitoring`: Prometheus now; Grafana, Loki, exporters and Alertmanager with plan B.7-B.9). false removes its containers and keeps their data. The application runs the same either way."
+  type        = bool
+  default     = false
+}
+

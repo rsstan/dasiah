@@ -1,0 +1,10 @@
+# Prometheus of the Compose profile `monitoring` (infra/compose/monitoring.yml). Scrape targets of
+# the services, the server (node-exporter) and the containers (cAdvisor) follow in plan B.7.
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']

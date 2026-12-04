@@ -8,3 +8,4 @@ git_ref              = "main"
 # osrm_cities       = ["waw"]                  # optional: own car routing (data built on the server)
 # osrm_default_url  = ""                       # optional: no default car routing (default: public demo OSRM)
 # geocoder_url      = "https://photon.komoot.io" # optional: another Photon-compatible geocoder
+# monitoring        = true                     # optional: Prometheus (Grafana etc. with B.7-B.9)

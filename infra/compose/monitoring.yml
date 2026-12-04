@@ -1,0 +1,38 @@
+# Monitoring, optional (docs/plan.md B.6a): every service here is in the profile `monitoring`,
+# which is off unless asked for (`pnpm monitoring:up` locally, Terraform `monitoring = true` on a
+# VPS). The application runs the same without it: the services keep /metrics and log to stdout.
+# Plan B.7-B.9 add the exporters, Grafana, Loki with its collector and Alertmanager here.
+#
+# Every container carries the label heatmap.monitoring=true, so switching the profile off on a
+# VPS removes exactly these containers (their data volumes stay).
+x-monitoring: &monitoring
+  profiles: [monitoring]
+  labels:
+    heatmap.monitoring: 'true'
+  restart: unless-stopped
+
+services:
+  prometheus:
+    <<: *monitoring
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=2GB
+      - --web.enable-lifecycle
+    volumes:
+      - ../monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    # Local only (127.0.0.1); on a VPS no port at all (vps.yml): it is reached through Grafana.
+    ports:
+      - '127.0.0.1:${PROMETHEUS_PORT:-9090}:9090'
+    mem_limit: 512m
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:9090/-/ready']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  prometheus-data:

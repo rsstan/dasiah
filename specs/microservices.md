@@ -225,6 +225,7 @@ terraform output -raw demo_password            # password of the demo accounts
 | `osrm_cities` | `[]` | cities with their own OSRM, e.g. `["waw"]` |
 | `osrm_default_url` | `https://router.project-osrm.org` | OSRM for every other city; see [Car routing](#car-routing-osrm) |
 | `geocoder_url` | `https://photon.komoot.io` | Photon-compatible address search; see [Geocoder](#geocoder) |
+| `monitoring` | `false` | `true` starts the optional monitoring (Compose profile `monitoring`); `false` removes it and keeps its data; one `terraform apply` either way |
 
 - New commits on the same branch: `terraform apply -replace=terraform_data.deploy`. Data volumes
   stay across deployments.

@@ -45,7 +45,8 @@ locals {
     "",
   ])
 
-  compose = "docker compose -p heatmap --env-file ${var.app_dir}/.env.vps -f infra/compose/docker-compose.yml -f infra/compose/vps.yml --profile full"
+  # The monitoring file is always given; its services start only with the profile `monitoring`.
+  compose = "docker compose -p heatmap --env-file ${var.app_dir}/.env.vps -f infra/compose/docker-compose.yml -f infra/compose/monitoring.yml -f infra/compose/vps.yml --profile full${var.monitoring ? " --profile monitoring" : ""}"
 }
 
 resource "random_password" "db" {
@@ -70,7 +71,7 @@ resource "tls_private_key" "jwt" {
 
 resource "terraform_data" "deploy" {
   # Redeploy when the code version or the configuration changes.
-  triggers_replace = [var.git_ref, sha256(local.env_file), var.host, join(",", var.osrm_cities)]
+  triggers_replace = [var.git_ref, sha256(local.env_file), var.host, join(",", var.osrm_cities), var.monitoring]
 
   connection {
     type        = "ssh"
@@ -115,6 +116,9 @@ resource "terraform_data" "deploy" {
       # Own OSRM for the requested cities: data prepared once (download + extract), then the
       # service started by name (profile osrm is not active, naming a service starts it anyway).
       "for city in ${join(" ", var.osrm_cities)}; do [ -f infra/osrm/data/$city/.ready ] || sudo infra/osrm/build.sh $city; sudo ${local.compose} up -d osrm-$city; done",
+      # Monitoring switched off: its containers go (their data volumes stay); switched on, the
+      # profile above starts them with the rest.
+      "${var.monitoring ? "true" : "sudo infra/compose/monitoring-off.sh heatmap"}",
       "sudo ${local.compose} up -d --build --wait --wait-timeout 900",
       # Images and build cache of earlier deployments.
       "sudo docker image prune -f > /dev/null && sudo docker builder prune -f --filter until=168h > /dev/null",
