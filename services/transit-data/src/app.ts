@@ -3,6 +3,7 @@
 // HTTP server. Used by main.ts, the CLI and the integration tests.
 import {
   assertServiceRole,
+  Cache,
   Broker,
   createDatabase,
   createPool,
@@ -57,6 +58,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     db: createDatabase(pool),
     outbox,
     storage: new FsStorage(config.STORAGE_PATH),
+    cache: Cache.create({ url: config.REDIS_URL, prefix: SERVICE, logger }),
     boundaries: new BoundarySearch(config.BOUNDARY_SEARCH_URL, logger, config.BOUNDARY_SEARCH_TIMEOUT_MS),
   };
   // Imports have connections of their own, without the time limits of a request: a city-size feed
@@ -86,6 +88,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     await outbox.stop();
     await broker.close();
     await importPool.end();
+    await ctx.cache.close();
     await pool.end();
   });
   return { app, ctx, importer, artifacts };

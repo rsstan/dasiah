@@ -6,7 +6,15 @@ import { join, resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import type { LightMyRequestResponse } from '@heatmap/common';
 import { captureLogger } from '@heatmap/common/testing';
-import { eventually, startBroker, startDatabase, type TestBroker, type TestDatabase } from '@heatmap/testing';
+import {
+  eventually,
+  startBroker,
+  startDatabase,
+  startRedis,
+  type TestBroker,
+  type TestDatabase,
+  type TestRedis,
+} from '@heatmap/testing';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import yazl from 'yazl';
@@ -16,7 +24,7 @@ import { importCommand } from './cli/import.ts';
 import { loadServiceConfig } from './config.ts';
 import { replaceGrid } from './repositories/cities.ts';
 import { gridCells, type GeoJsonPolygon } from './domain/grid.ts';
-import { transaction } from '@heatmap/common';
+import { cacheRequests, transaction } from '@heatmap/common';
 import type { Pattern } from './timetable/patterns.ts';
 
 const FIXTURE = resolve(import.meta.dirname, '../../../fixtures/gtfs/testville');
@@ -24,6 +32,7 @@ const ADMIN = { 'x-user-id': '00000000-0000-4000-8000-0000000000aa', 'x-user-rol
 
 let db: TestDatabase;
 let broker: TestBroker;
+let redis: TestRedis;
 let service: Service;
 let publisher: FastifyInstance;
 let storageDir: string;
@@ -64,6 +73,12 @@ async function testvilleFiles(): Promise<Record<string, string>> {
     files[name] = await readFile(join(FIXTURE, name), 'utf8');
   }
   return files;
+}
+
+/** Lookups of the city list cache with this result so far. */
+async function cacheCount(result: string): Promise<number> {
+  const metric = await cacheRequests.get();
+  return metric.values.find((v) => v.labels['cache'] === 'cities' && v.labels['result'] === result)?.value ?? 0;
 }
 
 const call = (
@@ -119,9 +134,10 @@ async function stagingRows(): Promise<number> {
 let good: number;
 
 beforeAll(async () => {
-  [db, broker] = await Promise.all([
+  [db, broker, redis] = await Promise.all([
     startDatabase({ services: ['transit-data'], referenceData: ['transit'] }),
     startBroker(),
+    startRedis(),
   ]);
   publisher = Fastify();
   publisher.get('/feed.zip', async (_req, reply) =>
@@ -158,10 +174,12 @@ beforeAll(async () => {
     STORAGE_PATH: storageDir,
     DOWNLOAD_TIMEOUT_MS: '5000',
     BOUNDARY_SEARCH_URL: publisherUrl,
+    REDIS_URL: redis.url,
     MAX_GRID_CELLS: '2000',
   });
   service = await createService(config, captureLogger('transit-data').logger);
   await service.app.ready();
+  await eventually('the cache to connect', () => service.ctx.cache.isReady);
 
   // Grid for Warsaw limited to the testville area (with a margin), as transit:grid would store it.
   const square = {
@@ -182,7 +200,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await service?.app.close();
   await publisher?.close();
-  await Promise.all([db?.stop(), broker?.stop()]);
+  await Promise.all([db?.stop(), broker?.stop(), redis?.stop()]);
   await rm(storageDir, { recursive: true, force: true });
 });
 
@@ -199,6 +217,19 @@ describe('cities', () => {
     });
     expect((await call('GET', '/cities/waw/coverage')).statusCode).toBe(404);
     expect((await call('GET', '/cities/xyz/coverage')).statusCode).toBe(404);
+  });
+
+  it('answers the city list from the Redis cache the second time', async () => {
+    const hits = await cacheCount('hit');
+    const first = (await call('GET', '/cities')).json();
+    await eventually('a cache hit', async () => {
+      const again = (await call('GET', '/cities')).json();
+      return (await cacheCount('hit')) > hits && JSON.stringify(again) === JSON.stringify(first);
+    });
+    // Not from the database: a change made behind the service's back is not seen until the TTL.
+    await db.admin.query(`UPDATE transit.cities SET name = 'Warszawa' WHERE code = 'waw'`);
+    expect((await call('GET', '/cities')).json().items[0].name).toBe('Warsaw');
+    await db.admin.query(`UPDATE transit.cities SET name = 'Warsaw' WHERE code = 'waw'`);
   });
 });
 
@@ -326,6 +357,7 @@ describe('activation', () => {
     expect(coverage).toMatchObject({ cityCode: 'waw', feedVersionId: good, stops: 12, routes: 5, trips: 19 });
     expect(coverage.hexWithStop).toBeGreaterThan(100);
     expect(coverage.hexTotal).toBeGreaterThan(coverage.hexWithStop);
+    // The city list was cached without an active feed: the activation invalidated it.
     const city = (await call('GET', '/cities')).json().items[0];
     expect(city.activeFeed).toEqual({
       feedVersionId: good,

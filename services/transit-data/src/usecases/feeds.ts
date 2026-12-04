@@ -1,6 +1,7 @@
 // Feed versions for the admin API: list, one version, activation.
 import { ConflictError, NotFoundError, transaction, ValidationError } from '@heatmap/common';
 import type { AppContext } from '../context.ts';
+import { forgetCities } from './cities.ts';
 import {
   activateFeed,
   findFeedVersion,
@@ -101,6 +102,7 @@ export async function activateFeedVersion(ctx: AppContext, id: number): Promise<
     await activateFeed(tx, id);
   });
   ctx.outbox.wake();
+  await forgetCities(ctx); // the active feed of the city changed
   ctx.logger.info({ feed_version_id: id }, 'feed version activated');
   return getFeedVersion(ctx, id);
 }

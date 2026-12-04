@@ -16,6 +16,7 @@ import {
   insertCity,
   insertFeedSource,
   listAllCities,
+  listEnabledCities,
   listFeedSources,
   replaceGrid,
   updateCity,
@@ -46,6 +47,22 @@ export function cityView(city: CityRow): Schemas['City'] {
     bounds: { west: city.west, south: city.south, east: city.east, north: city.north },
     activeFeed: activeFeedOf(city),
   };
+}
+
+/**
+ * The city list users see (GET /cities), cached in Redis: every page load asks for it. It changes
+ * when a feed is activated (active feed and validity) or an admin adds, renames, hides or shows a
+ * city; each of those calls `forgetCities`. The TTL bounds staleness after a change made elsewhere
+ * (the grid command, a direct database change).
+ */
+export const CITIES_CACHE = { name: 'cities', ttlS: 300 } as const;
+
+export function enabledCities(ctx: AppContext): Promise<Schemas['City'][]> {
+  return ctx.cache.getOrLoad(CITIES_CACHE, 'enabled', async () => (await listEnabledCities(ctx.db)).map(cityView));
+}
+
+export function forgetCities(ctx: AppContext): Promise<void> {
+  return ctx.cache.invalidate(CITIES_CACHE, 'enabled');
 }
 
 function adminView(city: CityRow, sources: readonly FeedSourceRecord[]): AdminCityView {
@@ -155,6 +172,7 @@ export async function createCity(ctx: AppContext, input: CreateCityInput): Promi
     }
     throw error;
   }
+  await forgetCities(ctx);
   ctx.logger.info({ city: input.code, cells: cells.length, resolution }, 'city added');
   return adminCity(ctx, input.code);
 }
@@ -167,6 +185,7 @@ export async function changeCity(
   if (!(await updateCity(ctx.db, code, change))) {
     throw new NotFoundError(`Unknown city ${code}.`);
   }
+  await forgetCities(ctx);
   ctx.logger.info({ city: code, ...change }, 'city changed');
   return adminCity(ctx, code);
 }

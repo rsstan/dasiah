@@ -1,5 +1,5 @@
 // Everything handlers, use cases and consumers need; created once in app.ts.
-import type { Database, Logger, OutboxPublisher } from '@heatmap/common';
+import type { Cache, Database, Logger, OutboxPublisher } from '@heatmap/common';
 import type { CarRouting } from './car/routing.ts';
 import type { Config } from './config.ts';
 import type { CityDirectory } from './timetables/cities.ts';
@@ -15,4 +15,6 @@ export interface AppContext {
   readonly cities: CityDirectory;
   /** OSRM server per city. */
   readonly carRouting: CarRouting;
+  /** Hot answers in Redis (http/routes.ts: legend, results of maps). */
+  readonly cache: Cache;
 }

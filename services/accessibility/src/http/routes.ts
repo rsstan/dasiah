@@ -19,6 +19,11 @@ function requireAdmin(): void {
   }
 }
 
+/** Legend classes are reference data: they change only with a migration or the reference seed. */
+export const LEGEND_CACHE = { name: 'legend', ttlS: 3_600 } as const;
+/** The cells of a finished map (about 5 000; the heaviest read of the service). */
+export const RESULTS_CACHE = { name: 'results', ttlS: 86_400 } as const;
+
 const toNumber = (v: string | null): number | null => (v === null ? null : Number(v));
 
 export async function registerRoutes(
@@ -27,10 +32,8 @@ export async function registerRoutes(
   calculations: CalculationService,
 ): Promise<void> {
   app.get('/legend', { schema: contract('get', '/legend') }, async (_req, reply) => {
-    const rows = await findLegend(ctx.db);
-    reply.header('cache-control', 'public, max-age=3600');
-    return {
-      items: rows.map((r) => ({
+    const items = await ctx.cache.getOrLoad(LEGEND_CACHE, 'all', async () =>
+      (await findLegend(ctx.db)).map((r) => ({
         code: r.code,
         label: r.label,
         minRatio: toNumber(r.minRatio),
@@ -38,7 +41,9 @@ export async function registerRoutes(
         color: r.color,
         sortOrder: r.sortOrder,
       })),
-    };
+    );
+    reply.header('cache-control', 'public, max-age=3600');
+    return { items };
   });
 
   app.post('/calculations', { schema: contract('post', '/calculations') }, async (req, reply) => {
@@ -71,18 +76,22 @@ export async function registerRoutes(
     if (calculation.status !== 'done') {
       throw new ConflictError(`The calculation is ${calculation.status}.`, { type: PROBLEM.calculationNotDone });
     }
-    const rows = await findResults(ctx.db, id);
-    const snapshot = ctx.timetables.current(calculation.cityCode);
-    const body = JSON.stringify({
-      calculationId: id,
-      resolution: snapshot?.cells.resolution ?? 9,
-      cells: rows.map((r) => ({
-        h3: r.h3Index,
-        transitS: r.transitS,
-        carS: r.carS,
-        ratio: toNumber(r.ratio),
-        class: r.classCode,
-      })),
+    // A finished map never changes: kept until the calculation expires (purged then).
+    const ttlS = Math.min(86_400, (Date.parse(calculation.expiresAt) - Date.now()) / 1000);
+    const body = await ctx.cache.getOrLoad({ ...RESULTS_CACHE, ttlS }, id, async () => {
+      const rows = await findResults(ctx.db, id);
+      const snapshot = ctx.timetables.current(calculation.cityCode);
+      return JSON.stringify({
+        calculationId: id,
+        resolution: snapshot?.cells.resolution ?? 9,
+        cells: rows.map((r) => ({
+          h3: r.h3Index,
+          transitS: r.transitS,
+          carS: r.carS,
+          ratio: toNumber(r.ratio),
+          class: r.classCode,
+        })),
+      });
     });
     reply
       .type('application/json')

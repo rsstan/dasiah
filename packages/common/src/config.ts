@@ -29,6 +29,17 @@ export const messagingConfigSchema = z.object({
   AMQP_URL: z.string().regex(/^amqps?:\/\//, 'amqp://user:password@host:5672'),
 });
 
+/** Services that cache answers in Redis (cache.ts); empty or unset = no cache. */
+export const cacheConfigSchema = z.object({
+  REDIS_URL: z.preprocess(
+    (v) => (v === '' ? undefined : v),
+    z
+      .string()
+      .regex(/^rediss?:\/\//, 'redis://host:6379')
+      .optional(),
+  ),
+});
+
 export type BaseConfig = z.infer<typeof baseConfigSchema>;
 export type DatabaseConfig = z.infer<typeof databaseConfigSchema>;
 

@@ -1,12 +1,20 @@
 // Environment of the accessibility service, validated at start-up (the process stops on any problem).
 import { availableParallelism } from 'node:os';
-import { baseConfigSchema, databaseConfigSchema, loadConfig, messagingConfigSchema, z } from '@heatmap/common';
+import {
+  baseConfigSchema,
+  cacheConfigSchema,
+  databaseConfigSchema,
+  loadConfig,
+  messagingConfigSchema,
+  z,
+} from '@heatmap/common';
 
 const httpUrl = z.url({ protocol: /^https?$/ });
 
 export const configSchema = baseConfigSchema
   .extend(databaseConfigSchema.shape)
   .extend(messagingConfigSchema.shape)
+  .extend(cacheConfigSchema.shape)
   .extend({
     TRANSIT_URL: httpUrl,
     /**

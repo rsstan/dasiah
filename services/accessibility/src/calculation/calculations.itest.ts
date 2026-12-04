@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { haversineM, walkSeconds, type LightMyRequestResponse } from '@heatmap/common';
+import { cacheRequests, haversineM, walkSeconds, type LightMyRequestResponse } from '@heatmap/common';
 import { captureLogger } from '@heatmap/common/testing';
 import { openApiDocuments } from '@heatmap/contracts';
 import {
@@ -12,8 +12,10 @@ import {
   eventually,
   startBroker,
   startDatabase,
+  startRedis,
   type TestBroker,
   type TestDatabase,
+  type TestRedis,
 } from '@heatmap/testing';
 import { cellToLatLng, latLngToCell } from 'h3-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -28,10 +30,23 @@ const USER = '0b0e0000-0000-4000-8000-000000000001';
 
 let db: TestDatabase;
 let broker: TestBroker;
+let redis: TestRedis;
 let transit: TransitStub;
 let osrm: OsrmStub;
 let service: Service;
 const captured = captureLogger('accessibility');
+
+/** Lookups of a cache of the service with this result so far. */
+async function cacheCount(cache: string, result: string): Promise<number> {
+  const metric = await cacheRequests.get();
+  return metric.values.find((v) => v.labels['cache'] === cache && v.labels['result'] === result)?.value ?? 0;
+}
+
+/** Seconds a key has left in Redis (redis-cli in the container). */
+async function redisTtl(key: string): Promise<string> {
+  const { output } = await redis.container.exec(['redis-cli', 'TTL', key]);
+  return output.trim();
+}
 
 /** Calls the service and checks the body against the contract for documented JSON answers. */
 async function call(
@@ -59,11 +74,12 @@ const A = { lat: 52.2, lon: 21.0 };
 const t = (h: number, m: number, s = 0) => h * 3600 + m * 60 + s;
 
 beforeAll(async () => {
-  [db, broker, transit, osrm] = await Promise.all([
+  [db, broker, transit, osrm, redis] = await Promise.all([
     startDatabase({ services: ['accessibility'], referenceData: ['accessibility'] }),
     startBroker(),
     startTransitStub(),
     startOsrmStub(),
+    startRedis(),
   ]);
   transit.active.set('waw', { feedVersionId: 1, cityCode: 'waw', validFrom: '2026-11-01', validTo: '2027-03-31' });
   transit.cities.add('vno'); // listed, no timetable
@@ -75,18 +91,20 @@ beforeAll(async () => {
     AMQP_URL: broker.url,
     TRANSIT_URL: transit.url,
     OSRM_URLS: `waw=${osrm.url}`,
+    REDIS_URL: redis.url,
     OSRM_TIMEOUT_MS: '2000',
     MAX_PARALLEL_CALCS: '1',
     MAX_QUEUED_CALCS: '1',
   });
   service = await createService(config, captured.logger);
   await service.app.ready();
+  await eventually('the cache to connect', () => service.ctx.cache.isReady);
 });
 
 afterAll(async () => {
   await service?.app.close();
   await Promise.all([transit?.close(), osrm?.close()]);
-  await Promise.all([db?.stop(), broker?.stop()]);
+  await Promise.all([db?.stop(), broker?.stop(), redis?.stop()]);
 });
 
 beforeEach(() => {
@@ -107,6 +125,15 @@ describe('legend', () => {
       'no_transit',
     ]);
     expect(res.json().items[0]).toMatchObject({ minRatio: 0, maxRatio: 1.2, color: '#1a9850' });
+  });
+
+  it('is answered from the Redis cache the next time', async () => {
+    const hits = await cacheCount('legend', 'hit');
+    const first = (await call('GET', '/legend', '/legend')).json();
+    await eventually('a legend cache hit', async () => {
+      const again = (await call('GET', '/legend', '/legend')).json();
+      return (await cacheCount('legend', 'hit')) > hits && JSON.stringify(again) === JSON.stringify(first);
+    });
   });
 });
 
@@ -135,6 +162,16 @@ describe('a map of testville', () => {
     expect(results.headers['cache-control']).toBe('public, max-age=86400, immutable');
     const body = JSON.parse(gunzipSync(results.rawPayload).toString());
     check('get', '/calculations/{id}/results', 200, body);
+
+    // The same map again: from Redis, byte for byte the same, with a time limit until it expires.
+    const hits = await cacheCount('results', 'hit');
+    await eventually('a results cache hit', async () => {
+      const again = await call('GET', `/calculations/${id}/results`, '/calculations/{id}/results');
+      return (await cacheCount('results', 'hit')) > hits && JSON.stringify(again.json()) === JSON.stringify(body);
+    });
+    const ttl = Number(await redisTtl(`accessibility:results:${id}`));
+    expect(ttl).toBeGreaterThan(80_000);
+    expect(ttl).toBeLessThanOrEqual(86_400);
 
     // Expected: README case 1-4 arrivals (A at 08:00 reached on foot from the cell centre).
     const [oLat, oLon] = cellToLatLng(originH3);

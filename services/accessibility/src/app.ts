@@ -4,6 +4,7 @@
 import {
   assertServiceRole,
   Broker,
+  Cache,
   createDatabase,
   createPool,
   createServer,
@@ -90,6 +91,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     timetables,
     cities,
     carRouting: new CarRouting(db, config, logger),
+    cache: Cache.create({ url: config.REDIS_URL, prefix: SERVICE, logger }),
   };
   const calculations = new CalculationService(ctx);
   const interrupted = await calculations.failInterrupted(0);
@@ -125,6 +127,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     await outbox.stop();
     await broker.close();
     await pool.end();
+    await ctx.cache.close();
   });
   return { app, ctx, loader, calculations };
 }

@@ -1,11 +1,19 @@
 // Environment of the places service, validated at start-up (the process stops on any problem).
-import { baseConfigSchema, databaseConfigSchema, loadConfig, messagingConfigSchema, z } from '@heatmap/common';
+import {
+  baseConfigSchema,
+  cacheConfigSchema,
+  databaseConfigSchema,
+  loadConfig,
+  messagingConfigSchema,
+  z,
+} from '@heatmap/common';
 
 const httpUrl = z.url({ protocol: /^https?$/ });
 
 export const configSchema = baseConfigSchema
   .extend(databaseConfigSchema.shape)
   .extend(messagingConfigSchema.shape)
+  .extend(cacheConfigSchema.shape)
   .extend({
     /** City list and bounding boxes come from transit-data (GET /cities). */
     TRANSIT_URL: httpUrl,

@@ -28,6 +28,8 @@ x-common-env: &common-env
   LOG_LEVEL: ${LOG_LEVEL:-info}
   OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
   AMQP_URL: amqp://${RABBITMQ_USER:-heatmap}:${RABBITMQ_PASSWORD}@rabbitmq:5672
+  # Rate limits (gateway) and caches of hot answers (transit-data, accessibility, places: B.6).
+  REDIS_URL: redis://redis:6379
 
 services:
   postgres:

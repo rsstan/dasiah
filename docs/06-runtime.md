@@ -77,10 +77,10 @@ Environment variables, validated at start with a schema; `.env.example` lists al
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | all | Jaeger OTLP endpoint |
 | `JWT_PRIVATE_KEY` (Ed25519, PKCS#8 PEM, `\n`-escaped), `JWT_KEY_ID`, `JWT_ISSUER`, `JWT_AUDIENCE`, `ACCESS_TTL_S`, `REFRESH_TTL_S`, `REFRESH_REUSE_GRACE_S` (default 30), `COOKIE_SECURE`, `LOGIN_MAX_FAILURES`, `LOGIN_LOCK_WINDOW_S`, `TRUST_PROXY` | identity | Token signing (EdDSA), refresh cookie, lockout after repeated failed sign-ins |
 | `IDENTITY_URL`, `TRANSIT_URL`, `ACCESSIBILITY_URL`, `PLACES_URL`, `REDIS_URL`, `WEB_ORIGIN` (comma-separated), `JWT_ISSUER`, `JWT_AUDIENCE`, `UPSTREAM_TIMEOUT_MS`, `ACCESSIBILITY_TIMEOUT_MS`, `BREAKER_THRESHOLD`, `BREAKER_HALF_OPEN_MS`, `RATE_LIMIT_WINDOW_S`, `BODY_LIMIT_BYTES`, `TRUST_PROXY` | gateway | Upstreams, token checks, limits store, CORS, resilience |
-| `TRANSIT_URL`, `TRANSIT_TIMEOUT_MS`, `CITIES` (default empty = every enabled city of transit-data), `TIMETABLE_CACHE_SIZE`, `OSRM_URLS` (`city=url` pairs, own servers), `OSRM_DEFAULT_URL` (other cities), `OSRM_DEFAULT_PARALLEL`, `OSRM_DEFAULT_MIN_INTERVAL_MS` (1 and 1000: public server), `ALGO_VERSION`, `MAX_PARALLEL_CALCS`, `CAR_TIME_FACTOR`, `CAR_OVERHEAD_S`, `OSRM_TIMEOUT_MS`, `OSRM_CHUNK_SIZE`, `OSRM_PARALLEL`, `OSRM_MIN_INTERVAL_MS` (pacing towards own servers), `MAX_QUEUED_CALCS`, `PURGE_INTERVAL_MS`, `TIMETABLE_RETRY_MS` (default 30 s) | accessibility | Upstreams, timetables in memory, method parameters |
-| `TRANSIT_URL`, `GEOCODER_PROVIDER` (`photon` default, `nominatim`), `GEOCODER_URL`, `GEOCODER_MIN_INTERVAL_MS` (default 1000), `GEOCODER_TIMEOUT_MS`, `GEOCODE_CACHE_TTL_S` (default 30 days), `TRUST_PROXY` | places | City bounding boxes, geocoder selection, throttling and cache lifetime |
+| `TRANSIT_URL`, `REDIS_URL` (cache, optional), `TRANSIT_TIMEOUT_MS`, `CITIES` (default empty = every enabled city of transit-data), `TIMETABLE_CACHE_SIZE`, `OSRM_URLS` (`city=url` pairs, own servers), `OSRM_DEFAULT_URL` (other cities), `OSRM_DEFAULT_PARALLEL`, `OSRM_DEFAULT_MIN_INTERVAL_MS` (1 and 1000: public server), `ALGO_VERSION`, `MAX_PARALLEL_CALCS`, `CAR_TIME_FACTOR`, `CAR_OVERHEAD_S`, `OSRM_TIMEOUT_MS`, `OSRM_CHUNK_SIZE`, `OSRM_PARALLEL`, `OSRM_MIN_INTERVAL_MS` (pacing towards own servers), `MAX_QUEUED_CALCS`, `PURGE_INTERVAL_MS`, `TIMETABLE_RETRY_MS` (default 30 s) | accessibility | Upstreams, timetables in memory, method parameters |
+| `TRANSIT_URL`, `REDIS_URL` (cache, optional), `GEOCODER_PROVIDER` (`photon` default, `nominatim`), `GEOCODER_URL`, `GEOCODER_MIN_INTERVAL_MS` (default 1000), `GEOCODER_TIMEOUT_MS`, `GEOCODE_CACHE_TTL_S` (default 30 days), `TRUST_PROXY` | places | City bounding boxes, geocoder selection, throttling and cache lifetime |
 | `GATEWAY_URL` (dev server only), `VITE_MAP_STYLE_URL`, `VITE_MAP_STYLE_URL_DARK` (basemap styles of the light and the dark theme; default OpenFreeMap Positron and Dark, must credit OpenStreetMap) | web | API target and basemap |
-| `STORAGE_DRIVER` (`fs`; `s3` in phase 10), `STORAGE_PATH` or `S3_BUCKET`, `DOWNLOAD_TIMEOUT_MS`, `MAX_DOWNLOAD_BYTES`, `IMPORT_STATEMENT_TIMEOUT_MS`, `MAX_STOPS_OUTSIDE_SHARE`, `BOUNDARY_SEARCH_URL` (Nominatim, default the public one), `BOUNDARY_SEARCH_TIMEOUT_MS`, `MAX_GRID_CELLS` (default 30 000) | transit-data | Raw GTFS and artifacts; import limits, all off by default |
+| `STORAGE_DRIVER` (`fs`; `s3` in phase 10), `STORAGE_PATH` or `S3_BUCKET`, `DOWNLOAD_TIMEOUT_MS`, `MAX_DOWNLOAD_BYTES`, `IMPORT_STATEMENT_TIMEOUT_MS`, `MAX_STOPS_OUTSIDE_SHARE`, `REDIS_URL` (cache, optional), `BOUNDARY_SEARCH_URL` (Nominatim, default the public one), `BOUNDARY_SEARCH_TIMEOUT_MS`, `MAX_GRID_CELLS` (default 30 000) | transit-data | Raw GTFS and artifacts; import limits, all off by default |
 
 ## Platform package (`packages/common`, `@heatmap/common`)
 
@@ -107,6 +107,23 @@ New services start from `templates/service` (`pnpm new:service <name> --schema <
 only starts it; config
 with database and broker, `assertServiceRole`, broker with outbox publisher and consumer,
 readiness checks for database and broker, shutdown order (consumer, outbox, broker, pool).
+
+## Caches
+
+Redis holds the rate-limit counters of the gateway and, since plan B.6, a few hot answers of the
+services (`packages/common/src/cache.ts`). Each service writes only under its own key prefix,
+as it writes only to its own schema:
+
+| Key | Service | Lifetime | Cleared |
+| --- | --- | --- | --- |
+| `transit-data:cities:enabled` | transit-data | 5 min | feed activation; a city added, renamed, hidden or shown |
+| `accessibility:legend:all` | accessibility | 1 h | (reference data; changes only with a deployment) |
+| `accessibility:results:<calculation id>` | accessibility | until the calculation expires (at most 24 h) | never needed: a finished map does not change |
+| `places:geocode:<city>:<sha256 of the query>` | places | 1 day (at most `GEOCODE_CACHE_TTL_S`) | not stored when the answer is the fallback from an expired database entry |
+
+The cache is optional: without `REDIS_URL`, or while Redis is down, every answer is computed
+(nothing fails); lookups are counted in `cache_requests_total{cache, result=hit|miss|error}` in
+the process's Prometheus registry (`packages/common/src/metrics.ts`).
 
 ## Images
 

@@ -12,14 +12,14 @@ import {
 import { isAdmin, openApiDocuments } from '@heatmap/contracts';
 import type { AppContext } from '../context.ts';
 import type { Importer } from '../import/importer.ts';
-import { findCity, findCoverage, listEnabledCities } from '../repositories/cities.ts';
+import { findCity, findCoverage } from '../repositories/cities.ts';
 import type { ArtifactStore, Artifact } from '../timetable/artifacts.ts';
 import {
   activeFeedOf,
   addFeedSource,
   changeCity,
-  cityView,
   createCity,
+  enabledCities,
   listAdminCities,
   searchBoundaries,
   type CreateCityInput,
@@ -63,7 +63,7 @@ export async function registerRoutes(
   { importer, artifacts }: { importer: Importer; artifacts: ArtifactStore },
 ): Promise<void> {
   app.get('/cities', { schema: contract('get', '/cities') }, async () => ({
-    items: (await listEnabledCities(ctx.db)).map(cityView),
+    items: await enabledCities(ctx),
   }));
 
   app.get('/cities/:code/coverage', { schema: contract('get', '/cities/{code}/coverage') }, async (req) => {

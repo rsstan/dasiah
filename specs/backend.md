@@ -14,6 +14,7 @@ How the services are built, how to run them and where each back-end criterion is
 - [SOLID](#solid)
 - [Repeated values](#repeated-values)
 - [Dependencies](#dependencies)
+- [Caching](#caching)
 
 ## API documentation
 
@@ -85,4 +86,28 @@ mirror the SQL migrations and are compared with the real database by
 - The audit keeps catching new advisories: on 2026-12-04 a high one in dompurify, used only by
   the diagram export (mermaid-cli), failed it; an override to 3.5.0 fixed it and
   `pnpm db:diagrams` was checked to still work.
+
+## Caching
+
+A read-through cache in **Redis** for the answers that are asked most and change least
+([cache.ts](../packages/common/src/cache.ts)); the table of keys, lifetimes and invalidation is
+in [docs/06-runtime.md#caches](../docs/06-runtime.md#caches).
+
+| Answer | Why | Invalidation |
+| --- | --- | --- |
+| City list, `GET /cities` ([cities.ts](../services/transit-data/src/usecases/cities.ts)) | asked on every page load | cleared when a feed is activated or an admin changes a city; 5 min TTL otherwise |
+| Legend, `GET /legend` | reference data | 1 h TTL |
+| Cells of a finished map, `GET /calculations/{id}/results` ([routes.ts](../services/accessibility/src/http/routes.ts)) | the heaviest read (about 5 000 rows) and the same for everyone who opens the map | none needed: immutable; expires with the calculation |
+| Geocoder answers ([geocode.ts](../services/places/src/usecases/geocode.ts)) | the public geocoder allows one request per second | 1 day TTL; a fallback answer is not stored; the key holds a hash of the query, not the address |
+
+- **Never a single point of failure:** without `REDIS_URL` or with Redis down every answer is
+  computed; the lookup is counted as an error.
+- **Measured:** `cache_requests_total{cache, result}` (hit, miss, error) in the Prometheus registry
+  of each service.
+- **Tested:** [cache.itest.ts](../packages/common/src/cache.itest.ts) (hit, miss, invalidation,
+  expiry, Redis missing or down) and in each service with a real Redis: the city list cleared by
+  an activation ([transit-data.itest.ts](../services/transit-data/src/transit-data.itest.ts); the
+  test fails when the invalidation is removed), the legend and a map with its TTL
+  ([calculations.itest.ts](../services/accessibility/src/calculation/calculations.itest.ts)), a
+  repeated query without the geocoder ([places.itest.ts](../services/places/src/places.itest.ts)).
 
