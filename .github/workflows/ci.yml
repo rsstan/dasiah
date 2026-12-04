@@ -8,13 +8,15 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces a running check, but a deployment of main is never cut off half-way.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
-  # A push runs only this job; everything else runs on pull requests (and on demand).
+  # A push to develop runs only this job; pull requests, pushes to main and manual runs run every
+  # check. On main, when every check passed, the images are published and deployed (plan B.10).
   lint:
     name: lint, dependency audit
     runs-on: ubuntu-24.04
@@ -31,7 +33,7 @@ jobs:
 
   check:
     name: typecheck, unit tests, web build
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -46,7 +48,7 @@ jobs:
 
   integration:
     name: unit and integration tests with coverage (Testcontainers)
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -96,7 +98,7 @@ jobs:
 
   monitoring:
     name: monitoring configuration (Prometheus, alert rules, Alertmanager, Loki, Alloy)
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -104,7 +106,7 @@ jobs:
 
   contracts:
     name: contracts (lint, generated code up to date)
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -122,7 +124,7 @@ jobs:
 
   database:
     name: database (bootstrap, up/down/up, seeds, smoke, dictionary)
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     services:
       postgres:
@@ -172,7 +174,7 @@ jobs:
 
   e2e:
     name: end-to-end (Compose profile full, Playwright)
-    if: github.event_name != 'push'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -206,3 +208,96 @@ jobs:
           retention-days: 7
       - if: always()
         run: pnpm e2e:down
+
+  # ------------------------------------------------------------------ delivery (main only)
+
+  images:
+    name: images to GitHub Container Registry (${{ matrix.name }})
+    needs: [lint, check, integration, contracts, database, e2e, monitoring]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - { name: tools, dockerfile: infra/docker/tools.Dockerfile, service: '' }
+          - { name: identity, dockerfile: infra/docker/service.Dockerfile, service: services/identity }
+          - { name: transit-data, dockerfile: infra/docker/service.Dockerfile, service: services/transit-data }
+          - { name: accessibility, dockerfile: infra/docker/service.Dockerfile, service: services/accessibility }
+          - { name: places, dockerfile: infra/docker/service.Dockerfile, service: services/places }
+          - { name: gateway, dockerfile: infra/docker/service.Dockerfile, service: apps/gateway }
+          - { name: web, dockerfile: infra/docker/web.Dockerfile, service: '' }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Registry path (lower case)
+        run: echo "REGISTRY=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # Tagged with the commit (what the server deploys) and `main` (the latest).
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          build-args: ${{ matrix.service != '' && format('SERVICE={0}', matrix.service) || '' }}
+          push: true
+          tags: |
+            ${{ env.REGISTRY }}/${{ matrix.name }}:${{ github.sha }}
+            ${{ env.REGISTRY }}/${{ matrix.name }}:main
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    name: deploy to the VPS
+    needs: images
+    # Switched on by the repository variable DEPLOY_ENABLED=true once the secrets below exist.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    environment:
+      name: production
+      url: https://dasiah.app
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: read
+    timeout-minutes: 30
+    env:
+      # SSH: a key used only for deployment (infra/terraform/vps, deploy_public_key). The server's
+      # secrets stay in its .env.vps; this job only gives it a read token for the images.
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_USER: ${{ secrets.DEPLOY_USER || 'root' }}
+    steps:
+      - name: SSH key and host
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "${{ secrets.DEPLOY_SSH_KEY }}" > ~/.ssh/deploy
+          chmod 600 ~/.ssh/deploy
+          printf '%s\n' "${{ secrets.DEPLOY_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+          echo "REGISTRY=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+      - name: Registry login on the server (a token of this run only)
+        run: |
+          echo "${{ secrets.GITHUB_TOKEN }}" | ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" \
+            "docker login ghcr.io -u '${{ github.actor }}' --password-stdin"
+      - name: Deploy (migrations, health check, rollback on failure)
+        run: |
+          ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" bash -s -- "$GITHUB_SHA" "$REGISTRY" <<'REMOTE'
+          set -euo pipefail
+          cd /opt/heatmap/src
+          git fetch -q origin
+          # The deploy script of the commit being deployed, run from a copy (it checks out commits).
+          git show "$1:infra/deploy/deploy.sh" > /tmp/dasiah-deploy.sh
+          IMAGE_REGISTRY="$2" bash /tmp/dasiah-deploy.sh "$1"
+          REMOTE
+      - name: Registry logout on the server
+        if: always()
+        run: ssh -i ~/.ssh/deploy "$DEPLOY_USER@$DEPLOY_HOST" "docker logout ghcr.io" || true
+      - name: The site answers
+        run: curl -fsS --retry 5 --retry-delay 5 https://dasiah.app/health

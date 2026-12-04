@@ -16,6 +16,7 @@ How the services are built, how to run them and where each back-end criterion is
 - [Dependencies](#dependencies)
 - [Caching](#caching)
 - [Monitoring](#monitoring)
+- [Delivery: CI/CD](#delivery-cicd)
 
 ## API documentation
 
@@ -186,4 +187,42 @@ Settings on a VPS (`terraform.tfvars`, never in Git): `monitoring = true`, `tele
 `telegram_chat_id` (from `https://api.telegram.org/bot<token>/getUpdates` after writing to the
 bot, or from @userinfobot), `deadman_url`. Locally the same as `ALERT_*` in `.env`. All
 monitoring configuration is checked by `pnpm monitoring:check` (also in CI).
+
+## Delivery: CI/CD
+
+A merge into `main` goes to https://dasiah.app by itself, and only when every check passed
+([ci.yml](../.github/workflows/ci.yml)):
+
+```mermaid
+flowchart LR
+  pr[pull request] --> checks
+  main[push to main] --> checks[checks: lint, audit, types, tests + coverage,<br/>contracts, database, e2e, monitoring]
+  checks -->|all green, main only| images[images to GitHub Container Registry<br/>tagged with the commit]
+  images --> deploy[deploy over SSH: deploy.sh]
+  deploy -->|healthy| done[recorded as deployed]
+  deploy -->|not healthy| rollback[previous images and commit started again]
+```
+
+- **A failing check stops it:** `images` needs every check job, `deploy` needs `images`.
+- **On the server** ([deploy.sh](../infra/deploy/deploy.sh)): check out the commit, pull its
+  images, start them (migrations first), wait until every container is healthy; otherwise roll
+  back to the previous version and fail the job. [deploy-test.sh](../scripts/deploy-test.sh)
+  shows both paths on the end-to-end stack.
+- **Secrets:** the job holds only a deployment SSH key and the host's key; it lends the server a
+  registry token of the run, logged out afterwards. Database passwords, JWT key and bot token stay
+  in the server's `.env.vps`, written by Terraform.
+
+**One-time setup** (repository Settings on GitHub):
+
+| Where | Name | Value |
+| --- | --- | --- |
+| Secrets and variables → Actions → Secrets | `DEPLOY_SSH_KEY` | private key `~/.ssh/dasiah_ci_deploy` (whole file) |
+| | `DEPLOY_HOST` | the server's IP or name |
+| | `DEPLOY_KNOWN_HOSTS` | the server's host key line (`ssh-keyscan -t ed25519 <host>`, checked against your own `known_hosts`) |
+| | `DEPLOY_USER` (optional) | `root` by default |
+| Secrets and variables → Actions → Variables | `DEPLOY_ENABLED` | `true` |
+| Environments | `production` | optional: required reviewers or a wait timer |
+
+The public half of the key is `deploy_public_key` in `terraform.tfvars`; one `terraform apply`
+puts it on the server.
 

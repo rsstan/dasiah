@@ -9,6 +9,10 @@
 #   pnpm e2e:up        (profile full as project heatmap-e2e with generated secrets, see scripts/e2e.sh)
 name: heatmap
 
+# Images of the application: built here as heatmap/<name>:local (no IMAGE_* set), or, on a server
+# deployed by CI, pulled from the registry as ghcr.io/<owner>/<repo>/<name>:<commit>
+# (infra/deploy/deploy.sh sets IMAGE_REGISTRY and IMAGE_TAG).
+
 # Shared by the Node services (infra/docker/service.Dockerfile). Inside the network everything
 # is addressed by service name; secrets come from the env file, never from the images.
 x-node-service: &node-service
@@ -126,7 +130,7 @@ services:
   # Roles, migrations, reference data, the waw grid and the testville seed; idempotent.
   db-init:
     profiles: [full]
-    image: heatmap/tools:local
+    image: ${IMAGE_REGISTRY:-heatmap}/tools:${IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/tools.Dockerfile
@@ -159,7 +163,7 @@ services:
   # Car times without road data: straight line x 1.4 at 36 km/h + 60 s.
   osrm-stub:
     profiles: [full]
-    image: heatmap/tools:local
+    image: ${IMAGE_REGISTRY:-heatmap}/tools:${IMAGE_TAG:-local}
     working_dir: /app/services/accessibility
     command: ['node', 'src/test-support/osrm-stub.ts']
     user: node
@@ -174,7 +178,7 @@ services:
   # Photon-compatible addresses of testville; no request leaves the machine.
   geocoder-stub:
     profiles: [full]
-    image: heatmap/tools:local
+    image: ${IMAGE_REGISTRY:-heatmap}/tools:${IMAGE_TAG:-local}
     working_dir: /app/services/places
     command: ['node', 'src/test-support/geocoder-stub.ts']
     user: node
@@ -188,7 +192,7 @@ services:
 
   identity:
     <<: *node-service
-    image: heatmap/identity:local
+    image: ${IMAGE_REGISTRY:-heatmap}/identity:${IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/service.Dockerfile
@@ -208,7 +212,7 @@ services:
 
   transit-data:
     <<: *node-service
-    image: heatmap/transit-data:local
+    image: ${IMAGE_REGISTRY:-heatmap}/transit-data:${IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/service.Dockerfile
@@ -226,7 +230,7 @@ services:
 
   accessibility:
     <<: *node-service
-    image: heatmap/accessibility:local
+    image: ${IMAGE_REGISTRY:-heatmap}/accessibility:${IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/service.Dockerfile
@@ -258,7 +262,7 @@ services:
 
   places:
     <<: *node-service
-    image: heatmap/places:local
+    image: ${IMAGE_REGISTRY:-heatmap}/places:${IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/service.Dockerfile
@@ -277,7 +281,7 @@ services:
 
   gateway:
     <<: *node-service
-    image: heatmap/gateway:local
+    image: ${IMAGE_REGISTRY:-heatmap}/gateway:${IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/service.Dockerfile
@@ -313,7 +317,7 @@ services:
 
   web:
     profiles: [full]
-    image: heatmap/web:local
+    image: ${IMAGE_REGISTRY:-heatmap}/web:${IMAGE_TAG:-local}
     build:
       context: ../..
       dockerfile: infra/docker/web.Dockerfile

@@ -87,3 +87,14 @@ variable "deadman_url" {
   sensitive   = true
 }
 
+variable "deploy_public_key" {
+  description = "Public half of the SSH key the CI pipeline deploys with (only for that; its private half is the GitHub secret DEPLOY_SSH_KEY). Empty: no deployments by CI."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.deploy_public_key == "" || can(regex("^ssh-ed25519 [A-Za-z0-9+/=]+( [^']*)?$", var.deploy_public_key))
+    error_message = "deploy_public_key must be one ssh-ed25519 public key line."
+  }
+}
+
