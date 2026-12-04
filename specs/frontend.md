@@ -111,8 +111,9 @@ Evidence and status of every requirement:
 | Saved places (protected) | [/places](https://dasiah.app/places) | Without signing in it leads to sign-in and back |
 | 404 | [/no/such/page](https://dasiah.app/no/such/page) | Not-found page |
 
-Warsaw uses the real timetable and real roads (own OSRM); Vilnius has no timetable yet. Address
-search may still be a stand-in there: choose the start point by a click on the map.
+Warsaw uses the real timetable and real roads (own OSRM). Other cities are added by the
+administrator on the Admin page (Cities): found by name, boundary checked on a small map, then
+their feed source and car routing.
 
 ## At a glance
 

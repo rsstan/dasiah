@@ -15,7 +15,7 @@ import { gridCommand } from './cli/grid.ts';
 import { importCommand } from './cli/import.ts';
 import { loadServiceConfig } from './config.ts';
 import { replaceGrid } from './repositories/cities.ts';
-import { gridCells } from './domain/grid.ts';
+import { gridCells, type GeoJsonPolygon } from './domain/grid.ts';
 import { transaction } from '@heatmap/common';
 import type { Pattern } from './timetable/patterns.ts';
 
@@ -29,6 +29,21 @@ let publisher: FastifyInstance;
 let storageDir: string;
 /** What the stub publisher serves at /feed.zip. */
 let served: { status: number; body: Buffer } = { status: 200, body: Buffer.alloc(0) };
+/** Queries the stand-in for Nominatim received; a status other than 200 makes it fail. */
+const nominatim = { queries: [] as string[], status: 200 };
+/** A small area of Vilnius (a few hundred cells at resolution 9). */
+const VILNIUS_AREA: GeoJsonPolygon = {
+  type: 'Polygon',
+  coordinates: [
+    [
+      [25.25, 54.67],
+      [25.3, 54.67],
+      [25.3, 54.7],
+      [25.25, 54.7],
+      [25.25, 54.67],
+    ],
+  ],
+};
 
 async function zipOf(files: Record<string, string>): Promise<Buffer> {
   const zip = new yazl.ZipFile();
@@ -52,10 +67,12 @@ async function testvilleFiles(): Promise<Record<string, string>> {
 }
 
 const call = (
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PATCH',
   url: string,
   headers: Record<string, string> = {},
-): Promise<LightMyRequestResponse> => service.app.inject({ method, url, headers });
+  body?: unknown,
+): Promise<LightMyRequestResponse> =>
+  service.app.inject({ method, url, headers, ...(body === undefined ? {} : { payload: body as object }) });
 
 async function importServed(): Promise<{
   status: number;
@@ -110,6 +127,24 @@ beforeAll(async () => {
   publisher.get('/feed.zip', async (_req, reply) =>
     reply.status(served.status).type('application/zip').send(served.body),
   );
+  // Nominatim: a city with a polygon and a place without one (left out of the candidates).
+  publisher.get('/search', async (req, reply) => {
+    nominatim.queries.push((req.query as { q: string }).q);
+    return reply.status(nominatim.status).send([
+      {
+        osm_type: 'relation',
+        osm_id: 1529146,
+        name: 'Vilnius',
+        display_name: 'Vilnius, Vilnius city municipality, Vilnius County, Lithuania',
+        lat: '54.6870458',
+        lon: '25.2829111',
+        boundingbox: ['54.67', '54.70', '25.25', '25.30'],
+        address: { country_code: 'lt' },
+        geojson: VILNIUS_AREA,
+      },
+      { osm_type: 'node', osm_id: 1, name: 'Vilnius bus stop', lat: '54.68', lon: '25.28', geojson: { type: 'Point' } },
+    ]);
+  });
   const publisherUrl = await publisher.listen({ port: 0, host: '127.0.0.1' });
   await db.admin.query(`UPDATE transit.feed_sources SET url = $1 WHERE code = 'waw_ztm'`, [`${publisherUrl}/feed.zip`]);
 
@@ -122,6 +157,8 @@ beforeAll(async () => {
     AMQP_URL: broker.url,
     STORAGE_PATH: storageDir,
     DOWNLOAD_TIMEOUT_MS: '5000',
+    BOUNDARY_SEARCH_URL: publisherUrl,
+    MAX_GRID_CELLS: '2000',
   });
   service = await createService(config, captureLogger('transit-data').logger);
   await service.app.ready();
@@ -153,8 +190,8 @@ describe('cities', () => {
   it('lists the enabled cities with bounds and no active feed yet', async () => {
     const res = await call('GET', '/cities');
     expect(res.statusCode).toBe(200);
-    expect(res.json().items.map((c: { code: string }) => c.code)).toEqual(['vno', 'waw']);
-    expect(res.json().items[1]).toMatchObject({
+    expect(res.json().items.map((c: { code: string }) => c.code)).toEqual(['waw']); // only Warsaw is preset
+    expect(res.json().items[0]).toMatchObject({
       code: 'waw',
       timezone: 'Europe/Warsaw',
       h3Resolution: 9,
@@ -289,7 +326,7 @@ describe('activation', () => {
     expect(coverage).toMatchObject({ cityCode: 'waw', feedVersionId: good, stops: 12, routes: 5, trips: 19 });
     expect(coverage.hexWithStop).toBeGreaterThan(100);
     expect(coverage.hexTotal).toBeGreaterThan(coverage.hexWithStop);
-    const city = (await call('GET', '/cities')).json().items[1];
+    const city = (await call('GET', '/cities')).json().items[0];
     expect(city.activeFeed).toEqual({
       feedVersionId: good,
       cityCode: 'waw',
@@ -528,5 +565,120 @@ describe('command line', () => {
     await expect(gridCommand(['--city', 'xxx', '--boundary', join(dir, 'b.geojson')], env)).rejects.toThrow(
       /unknown city xxx/,
     );
+  });
+});
+
+describe('cities added by the admin', () => {
+  const vilnius = {
+    code: 'vno',
+    name: 'Vilnius',
+    countryCode: 'LT',
+    timezone: 'Europe/Vilnius',
+    boundary: VILNIUS_AREA,
+  };
+
+  it('finds the boundary of a city by name, only places with a polygon', async () => {
+    const res = await call('GET', '/admin/boundaries?q=Vilnius', ADMIN);
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items).toEqual([
+      {
+        osmId: 'relation/1529146',
+        name: 'Vilnius',
+        displayName: 'Vilnius, Vilnius city municipality, Vilnius County, Lithuania',
+        countryCode: 'LT',
+        center: { lat: 54.6870458, lon: 25.2829111 },
+        bounds: { west: 25.25, south: 54.67, east: 25.3, north: 54.7 },
+        boundary: VILNIUS_AREA,
+      },
+    ]);
+    expect(nominatim.queries).toContain('Vilnius');
+    expect((await call('GET', '/admin/boundaries?q=Vilnius')).statusCode).toBe(403);
+    nominatim.status = 502;
+    expect((await call('GET', '/admin/boundaries?q=Vilnius', ADMIN)).statusCode).toBe(503);
+    nominatim.status = 200;
+  });
+
+  it('adds a city with its grid; users see it at once, without a timetable', async () => {
+    const res = await call('POST', '/admin/cities', ADMIN, vilnius);
+    expect(res.statusCode).toBe(201);
+    expect(res.headers['location']).toBe('/api/v1/admin/cities/vno');
+    const city = res.json();
+    expect(city).toMatchObject({
+      code: 'vno',
+      timezone: 'Europe/Vilnius',
+      h3Resolution: 9,
+      isEnabled: true,
+      activeFeed: null,
+    });
+    expect(city.cellCount).toBe(gridCells(VILNIUS_AREA, 9).length);
+    expect(city.cellCount).toBeGreaterThan(100);
+    expect(city.bounds.west).toBeCloseTo(25.25);
+    const listed = (await call('GET', '/cities')).json().items.map((c: { code: string }) => c.code);
+    expect(listed).toEqual(['vno', 'waw']);
+    expect((await call('GET', '/internal/cities/vno/active-feed')).statusCode).toBe(404);
+  });
+
+  it('refuses a taken code, an unknown time zone, a region-size or broken boundary and non-admins', async () => {
+    expect((await call('POST', '/admin/cities', ADMIN, vilnius)).statusCode).toBe(409);
+    const other = { ...vilnius, code: 'xyz' };
+    const zone = await call('POST', '/admin/cities', ADMIN, { ...other, timezone: 'Europe/Atlantis' });
+    expect(zone.statusCode).toBe(422);
+    expect(zone.json().type).toBe('/problems/unknown-time-zone');
+    const region = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [20, 50],
+          [26, 50],
+          [26, 55],
+          [20, 55],
+          [20, 50],
+        ],
+      ],
+    };
+    const big = await call('POST', '/admin/cities', ADMIN, { ...other, boundary: region });
+    expect(big.statusCode).toBe(422);
+    expect(big.json().detail).toMatch(/between 1 and 2000/);
+    const line = {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [25, 54],
+          [25.1, 54],
+          [25, 54],
+        ],
+      ],
+    };
+    expect((await call('POST', '/admin/cities', ADMIN, { ...other, boundary: line })).statusCode).toBe(422);
+    expect((await call('POST', '/admin/cities', {}, other)).statusCode).toBe(403);
+    expect((await call('GET', '/admin/cities', ADMIN)).json().items.map((c: { code: string }) => c.code)).toEqual([
+      'vno',
+      'waw',
+    ]);
+  });
+
+  it('adds a feed source to the city, which can then be imported', async () => {
+    const source = { code: 'vno_test', name: 'Vilnius test feed', url: 'https://example.com/vno.zip', license: 'CC0' };
+    const res = await call('POST', '/admin/cities/vno/feed-sources', ADMIN, source);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toEqual(source);
+    expect((await call('POST', '/admin/cities/vno/feed-sources', ADMIN, source)).statusCode).toBe(409);
+    expect((await call('POST', '/admin/cities/abc/feed-sources', ADMIN, { ...source, code: 'x_1' })).statusCode).toBe(
+      404,
+    );
+    const vno = (await call('GET', '/admin/cities', ADMIN))
+      .json()
+      .items.find((c: { code: string }) => c.code === 'vno');
+    expect(vno.feedSources).toEqual([source]);
+  });
+
+  it('hides a disabled city from users and shows it again', async () => {
+    const off = await call('PATCH', '/admin/cities/vno', ADMIN, { isEnabled: false });
+    expect(off.statusCode).toBe(200);
+    expect(off.json().isEnabled).toBe(false);
+    expect((await call('GET', '/cities')).json().items.map((c: { code: string }) => c.code)).toEqual(['waw']);
+    const on = await call('PATCH', '/admin/cities/vno', ADMIN, { isEnabled: true, name: 'Vilnius (LT)' });
+    expect(on.json()).toMatchObject({ isEnabled: true, name: 'Vilnius (LT)' });
+    expect((await call('PATCH', '/admin/cities/abc', ADMIN, { isEnabled: true })).statusCode).toBe(404);
   });
 });

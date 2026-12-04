@@ -24,10 +24,12 @@ services:
   osrm-vno:
     ports: !reset []
     restart: unless-stopped
+  # No stand-ins on the server: real car routing (own OSRM or the public demo server) and a real
+  # geocoder. The profile `stubs` is never started here.
   osrm-stub:
-    restart: unless-stopped
+    profiles: !override [stubs]
   geocoder-stub:
-    restart: unless-stopped
+    profiles: !override [stubs]
   gateway:
     ports: !reset []
   web:

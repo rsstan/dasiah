@@ -77,6 +77,12 @@ export const processedMessages = accessibility.table('processed_messages', {
   processedAt: at('processed_at').notNull().defaultNow(),
 });
 
+export const carRouting = accessibility.table('car_routing', {
+  cityCode: text('city_code').primaryKey(),
+  osrmUrl: text('osrm_url').notNull(),
+  updatedAt: at('updated_at').notNull().defaultNow(),
+});
+
 /** Results with the derived ratio and class (view v_calculation_results). */
 export const calculationResultsView = accessibility
   .view('v_calculation_results', {
@@ -91,4 +97,12 @@ export const calculationResultsView = accessibility
   .existing();
 
 /** Every table of the schema, for the consistency test. */
-export const TABLES = { ratioClasses, feedSnapshots, calculations, calculationResults, outbox, processedMessages };
+export const TABLES = {
+  ratioClasses,
+  feedSnapshots,
+  calculations,
+  calculationResults,
+  outbox,
+  processedMessages,
+  carRouting,
+};

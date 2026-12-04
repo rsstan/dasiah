@@ -125,8 +125,7 @@ beforeAll(async () => {
       PORT: '3003',
       DATABASE_URL: db.url('svc_accessibility'),
       TRANSIT_URL: transitUrl,
-      CITIES: 'waw',
-      OSRM_URL_WAW: osrm.url,
+      OSRM_URLS: `waw=${osrm.url}`,
       // Only the event may bring the timetable in this test.
       TIMETABLE_RETRY_MS: '3600000',
     }),

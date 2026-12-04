@@ -7,7 +7,6 @@
 import { randomUUID } from 'node:crypto';
 import { databaseError, NotFoundError, ServiceUnavailableError, transaction, withSpan } from '@heatmap/common';
 import { bulkhead, BulkheadRejectedError, type BulkheadPolicy } from 'cockatiel';
-import type { OsrmClient } from '../car/osrm.ts';
 import type { AppContext } from '../context.ts';
 import {
   failRunning,
@@ -73,14 +72,12 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class CalculationService {
   private readonly ctx: AppContext;
-  private readonly osrm: ReadonlyMap<string, OsrmClient>;
   private readonly limiter: BulkheadPolicy;
   /** Results stay this long; the purge timer removes them afterwards. */
   private readonly ttlS = 86_400;
 
-  constructor(ctx: AppContext, osrm: ReadonlyMap<string, OsrmClient>) {
+  constructor(ctx: AppContext) {
     this.ctx = ctx;
-    this.osrm = osrm;
     this.limiter = bulkhead(ctx.config.MAX_PARALLEL_CALCS, ctx.config.MAX_QUEUED_CALCS);
   }
 
@@ -96,10 +93,14 @@ export class CalculationService {
   }
 
   async request(input: CalculationInput, userId: string | undefined, now = new Date()): Promise<CalculationOutcome> {
-    if (!this.ctx.config.CITIES.includes(input.cityCode)) {
+    const snapshot = this.ctx.timetables.current(input.cityCode);
+    // Unknown: not served here, or not in transit-data's list (once that list is known).
+    if (
+      !this.ctx.cities.accepts(input.cityCode) ||
+      (snapshot === undefined && this.ctx.cities.isListed(input.cityCode) === false)
+    ) {
       throw new NotFoundError(`Unknown city ${input.cityCode}.`, { type: PROBLEM.unknownCity });
     }
-    const snapshot = this.ctx.timetables.current(input.cityCode);
     if (snapshot === undefined) {
       throw new ServiceUnavailableError(`No timetable of ${input.cityCode} is loaded yet.`, 30, {
         type: PROBLEM.noTimetable,
@@ -205,7 +206,7 @@ export class CalculationService {
     if (snapshot === undefined) {
       throw new ServiceUnavailableError('The timetable was unloaded.', 30, { type: PROBLEM.noTimetable });
     }
-    const osrm = this.osrm.get(req.cityCode);
+    const osrm = await this.ctx.carRouting.clientFor(req.cityCode);
     if (osrm === undefined) {
       throw new ServiceUnavailableError(`Car routing for ${req.cityCode} is not configured.`, 60, {
         type: PROBLEM.carRoutingUnavailable,

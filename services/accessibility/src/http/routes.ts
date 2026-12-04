@@ -1,7 +1,7 @@
 // HTTP routes of accessibility; schemas come from contracts/openapi/accessibility.yaml.
 import { gzipSync } from 'node:zlib';
-import { ConflictError, currentContext, routeSchema, type FastifyInstance } from '@heatmap/common';
-import { openApiDocuments } from '@heatmap/contracts';
+import { ConflictError, currentContext, ForbiddenError, routeSchema, type FastifyInstance } from '@heatmap/common';
+import { isAdmin, openApiDocuments } from '@heatmap/contracts';
 import type { CalculationService } from '../calculation/calculations.ts';
 import type { CalculationInput } from '../calculation/request.ts';
 import type { AppContext } from '../context.ts';
@@ -11,6 +11,13 @@ import { PROBLEM } from '../problems.ts';
 const contract = (method: string, path: string) => routeSchema(openApiDocuments.accessibility, method, path);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Admin routes are guarded by the gateway too; this check keeps a direct call from working. */
+function requireAdmin(): void {
+  if (!isAdmin(currentContext()?.userRole)) {
+    throw new ForbiddenError('Administrators only.', { type: '/problems/admin-only' });
+  }
+}
 
 const toNumber = (v: string | null): number | null => (v === null ? null : Number(v));
 
@@ -86,4 +93,25 @@ export async function registerRoutes(
     }
     return reply.send(body);
   });
+
+  app.get('/admin/car-routing', { schema: contract('get', '/admin/car-routing') }, async () => {
+    requireAdmin();
+    const cities = await ctx.cities.refresh().catch(() => ctx.cities.known() ?? []);
+    return { items: await ctx.carRouting.list(cities) };
+  });
+
+  app.put('/admin/car-routing/:cityCode', { schema: contract('put', '/admin/car-routing/{cityCode}') }, async (req) => {
+    requireAdmin();
+    const { cityCode } = req.params as { cityCode: string };
+    return ctx.carRouting.set(cityCode, (req.body as { osrmUrl: string }).osrmUrl);
+  });
+
+  app.delete(
+    '/admin/car-routing/:cityCode',
+    { schema: contract('delete', '/admin/car-routing/{cityCode}') },
+    async (req) => {
+      requireAdmin();
+      return ctx.carRouting.reset((req.params as { cityCode: string }).cityCode);
+    },
+  );
 }

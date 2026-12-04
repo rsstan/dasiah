@@ -18,6 +18,7 @@ import { registerRoutes } from './http/routes.ts';
 import { Importer } from './import/importer.ts';
 import { FsStorage } from './storage.ts';
 import { ArtifactStore } from './timetable/artifacts.ts';
+import { BoundarySearch } from './boundaries/nominatim.ts';
 
 export const SERVICE = 'transit-data';
 export const SCHEMA = 'transit';
@@ -56,6 +57,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     db: createDatabase(pool),
     outbox,
     storage: new FsStorage(config.STORAGE_PATH),
+    boundaries: new BoundarySearch(config.BOUNDARY_SEARCH_URL, logger, config.BOUNDARY_SEARCH_TIMEOUT_MS),
   };
   // Imports have connections of their own, without the time limits of a request: a city-size feed
   // takes many minutes and must neither be cut off nor take connections from the API.

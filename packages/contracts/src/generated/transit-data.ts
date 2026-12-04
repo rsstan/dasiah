@@ -176,6 +176,128 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/boundaries": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find the administrative boundary of a city by name (OpenStreetMap Nominatim)
+         * @description Candidates for a new city: name, country, centre, bounding box and the boundary polygon,
+         *     simplified. Places without a polygon are left out.
+         */
+        get: operations["searchBoundaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cities": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Every city, disabled ones included, with its grid size and feed sources */
+        get: operations["listAdminCities"];
+        put?: never;
+        /**
+         * Add a city and build its grid
+         * @description Stores the city with its boundary and builds the H3 grid inside it (cell centres inside
+         *     the boundary). The city is listed at once; maps can be computed after a feed of one of
+         *     its sources is imported and activated.
+         */
+        post: operations["createCity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cities/{code}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a city, or hide it from users (disable) and show it again */
+        patch: operations["updateCity"];
+        trace?: never;
+    };
+    "/admin/cities/{code}/feed-sources": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a GTFS feed source (download address) to a city */
+        post: operations["createFeedSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/internal/cities/{code}/active-feed": {
         parameters: {
             query?: never;
@@ -316,6 +438,62 @@ export interface components {
             bounds: components["schemas"]["BoundingBox"];
             activeFeed: components["schemas"]["ActiveFeed"] | null;
         };
+        /** @description GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84). */
+        GeoJsonArea: {
+            /** @enum {string} */
+            type: "Polygon" | "MultiPolygon";
+            coordinates: unknown[][];
+        };
+        BoundaryCandidate: {
+            /**
+             * @description OpenStreetMap object, e.g. `relation/1529146`.
+             * @example relation/1529146
+             */
+            osmId: string;
+            /** @example Vilnius */
+            name: string;
+            /** @example Vilnius, Vilnius city municipality, Vilnius County, Lithuania */
+            displayName: string;
+            countryCode: string | null;
+            center: components["schemas"]["Coordinates"];
+            bounds: components["schemas"]["BoundingBox"];
+            boundary: components["schemas"]["GeoJsonArea"];
+        };
+        CreateCityRequest: {
+            code: components["schemas"]["CityCode"];
+            name: string;
+            countryCode: string;
+            /** @description IANA time zone, e.g. Europe/Vilnius. */
+            timezone: string;
+            /** @default 9 */
+            h3Resolution: number;
+            boundary: components["schemas"]["GeoJsonArea"];
+        };
+        UpdateCityRequest: {
+            name?: string;
+            /** @description A disabled city is not listed to users and gets no maps. */
+            isEnabled?: boolean;
+        };
+        FeedSource: {
+            code: components["schemas"]["FeedSourceCode"];
+            name: string;
+            /** Format: uri */
+            url: string;
+            license: string;
+        };
+        AdminCity: {
+            code: components["schemas"]["CityCode"];
+            name: string;
+            countryCode: string;
+            timezone: string;
+            h3Resolution: number;
+            bounds: components["schemas"]["BoundingBox"];
+            isEnabled: boolean;
+            /** @description Cells of the grid. */
+            cellCount: number;
+            activeFeed: components["schemas"]["ActiveFeed"] | null;
+            feedSources: components["schemas"]["FeedSource"][];
+        };
         ActiveFeed: {
             feedVersionId: components["schemas"]["FeedVersionId"];
             cityCode: components["schemas"]["CityCode"];
@@ -447,6 +625,11 @@ export interface components {
         Uuid: string;
         /** @description Opaque cursor of the next page; `null` on the last page. */
         Cursor: string | null;
+        /** @description WGS 84 position. */
+        Coordinates: {
+            lat: number;
+            lon: number;
+        };
         /**
          * @description H3 cell index, 15 hexadecimal characters.
          * @example 891f53c9a43ffff
@@ -520,6 +703,17 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description A dependency is down or the service is overloaded. */
+        ServiceUnavailable: {
+            headers: {
+                "X-Correlation-Id": components["headers"]["CorrelationId"];
+                "Retry-After": components["headers"]["RetryAfter"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description Well-formed input that cannot be accepted. */
         Unprocessable: {
             headers: {
@@ -579,6 +773,8 @@ export interface components {
         CorrelationId: string;
         /** @description URL of the created or running resource. */
         Location: string;
+        /** @description Seconds to wait before retrying. */
+        RetryAfter: number;
     };
     pathItems: never;
 }
@@ -788,6 +984,249 @@ export interface operations {
                     "application/json": components["schemas"]["FeedVersion"];
                 };
             };
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    searchBoundaries: {
+        parameters: {
+            query: {
+                /** @example Vilnius */
+                q: string;
+            };
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates, best match first (at most 5). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["BoundaryCandidate"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listAdminCities: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cities by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AdminCity"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createCity: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "vno",
+                 *       "name": "Vilnius",
+                 *       "countryCode": "LT",
+                 *       "timezone": "Europe/Vilnius",
+                 *       "h3Resolution": 9,
+                 *       "boundary": {
+                 *         "type": "Polygon",
+                 *         "coordinates": [
+                 *           [
+                 *             [
+                 *               25.02,
+                 *               54.57
+                 *             ],
+                 *             [
+                 *               25.48,
+                 *               54.57
+                 *             ],
+                 *             [
+                 *               25.48,
+                 *               54.83
+                 *             ],
+                 *             [
+                 *               25.02,
+                 *               54.83
+                 *             ],
+                 *             [
+                 *               25.02,
+                 *               54.57
+                 *             ]
+                 *           ]
+                 *         ]
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateCityRequest"];
+            };
+        };
+        responses: {
+            /** @description The city with its grid. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    updateCity: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "isEnabled": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["UpdateCityRequest"];
+            };
+        };
+        responses: {
+            /** @description The city after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    createFeedSource: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "vno_vvt",
+                 *       "name": "Vilnius public transport (stops.lt)",
+                 *       "url": "https://www.stops.lt/vilnius/vilnius/gtfs.zip",
+                 *       "license": "Open data of Vilnius city"
+                 *     }
+                 */
+                "application/json": components["schemas"]["FeedSource"];
+            };
+        };
+        responses: {
+            /** @description The source; import its feed with `POST /admin/feed-sources/{code}/import`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedSource"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];

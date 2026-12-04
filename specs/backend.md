@@ -82,4 +82,7 @@ mirror the SQL migrations and are compared with the real database by
   dev and test tools (testcontainers, node-pg-migrate, typescript-eslint, Stryker). After the
   overrides `pnpm audit` reports no known vulnerabilities, and the tools were checked: lint, all
   450 tests (Testcontainers, migrations) and a Stryker dry run.
+- The audit keeps catching new advisories: on 2026-12-04 a high one in dompurify, used only by
+  the diagram export (mermaid-cli), failed it; an override to 3.5.0 fixed it and
+  `pnpm db:diagrams` was checked to still work.
 

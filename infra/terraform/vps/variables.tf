@@ -39,7 +39,7 @@ variable "app_dir" {
 }
 
 variable "osrm_cities" {
-  description = "Cities that get their own OSRM (car routing from OpenStreetMap). The data is prepared on the server once (infra/osrm/build.sh, several GB of RAM for waw); other cities use the straight-line stand-in."
+  description = "Cities that get their own OSRM (car routing from OpenStreetMap). The data is prepared on the server once (infra/osrm/build.sh, several GB of RAM for waw); other cities use osrm_default_url."
   type        = list(string)
   default     = []
 
@@ -49,14 +49,14 @@ variable "osrm_cities" {
   }
 }
 
-variable "osrm_public" {
-  description = "Cities without their own OSRM use the public demo server router.project-osrm.org instead of the straight-line stand-in (fair use only: one request at a time, no SLA)."
-  type        = bool
-  default     = false
+variable "osrm_default_url" {
+  description = "OSRM for cities without their own (osrm_cities), including cities added by the admin; the public demo server by default (fair use: one request at a time, no SLA). Empty = such cities cannot compute maps until the admin sets a server."
+  type        = string
+  default     = "https://router.project-osrm.org"
 }
 
 variable "geocoder_url" {
-  description = "Photon-compatible geocoder for address search, e.g. https://photon.komoot.io (public, at most one request per second). Empty uses the stand-in that only knows testville."
+  description = "Photon-compatible geocoder for address search (the public instance allows at most one request per second)."
   type        = string
-  default     = ""
+  default     = "https://photon.komoot.io"
 }

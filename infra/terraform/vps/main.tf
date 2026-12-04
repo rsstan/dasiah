@@ -32,19 +32,18 @@ locals {
     "WEB_ORIGIN=${local.origin}",
     # Refresh cookies need HTTPS to be stored by browsers; without a domain sessions do not survive a reload.
     "COOKIE_SECURE=${var.domain == "" ? "false" : "true"}",
-    # Own OSRM per city where requested (Compose services osrm-<city>), otherwise the public demo
-    # server (osrm_public) or the stand-in; one table request at a time towards the public server.
-    "CONTAINER_OSRM_URL_WAW=${local.osrm_url["waw"]}",
-    "CONTAINER_OSRM_URL_VNO=${local.osrm_url["vno"]}",
-    "CONTAINER_OSRM_PARALLEL=${var.osrm_public ? 1 : 4}",
-    "CONTAINER_OSRM_MIN_INTERVAL_MS=${var.osrm_public ? 1000 : 0}",
-    "CONTAINER_GEOCODER_URL=${var.geocoder_url == "" ? "http://geocoder-stub:2322" : var.geocoder_url}",
+    # Car routing: own OSRM for osrm_cities (Compose services osrm-<city>); every other city,
+    # including those an admin adds, uses osrm_default_url, paced to the public server's policy
+    # (one request at a time, one per second). The admin can set another server per city.
+    "CONTAINER_OSRM_URLS=${join(",", [for c in var.osrm_cities : "${c}=http://osrm-${c}:5000"])}",
+    "CONTAINER_OSRM_DEFAULT_URL=${var.osrm_default_url}",
+    "CONTAINER_OSRM_PARALLEL=4",
+    "CONTAINER_OSRM_MIN_INTERVAL_MS=0",
+    "CONTAINER_OSRM_DEFAULT_PARALLEL=1",
+    "CONTAINER_OSRM_DEFAULT_MIN_INTERVAL_MS=1000",
+    "CONTAINER_GEOCODER_URL=${var.geocoder_url}",
     "",
   ])
-
-  public_osrm = "https://router.project-osrm.org"
-  fallback    = var.osrm_public ? local.public_osrm : "http://osrm-stub:5000"
-  osrm_url    = { for c in ["waw", "vno"] : c => contains(var.osrm_cities, c) ? "http://osrm-${c}:5000" : local.fallback }
 
   compose = "docker compose -p heatmap --env-file ${var.app_dir}/.env.vps -f infra/compose/docker-compose.yml -f infra/compose/vps.yml --profile full"
 }

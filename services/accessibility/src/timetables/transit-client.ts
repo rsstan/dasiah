@@ -14,6 +14,12 @@ export class TransitClient {
     this.http = new HttpClient({ name: 'transit-data', baseUrl, logger, timeoutMs, retries: 2 });
   }
 
+  /** Codes of the enabled cities, including those an admin added (public GET /cities). */
+  async cityCodes(): Promise<string[]> {
+    const res = await this.http.request<{ items: { code: string }[] }>('GET', '/cities');
+    return this.ok(res, 'city list').items.map((c) => c.code);
+  }
+
   /** undefined when the city has no active feed. */
   async activeFeed(cityCode: string): Promise<ActiveFeed | undefined> {
     const res = await this.http.request<ActiveFeed>(

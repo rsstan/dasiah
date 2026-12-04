@@ -15,6 +15,7 @@ servers:
 tags:
   - name: calculations
   - name: legend
+  - name: car-routing
   - name: health
 paths:
   /legend:
@@ -167,6 +168,93 @@ paths:
         '500':
           $ref: './common.yaml#/components/responses/InternalError'
 
+  /admin/car-routing:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/CorrelationId'
+      - $ref: './common.yaml#/components/parameters/UserId'
+      - $ref: './common.yaml#/components/parameters/UserRole'
+    get:
+      operationId: listCarRouting
+      summary: Car routing (OSRM) of every city and where its address comes from
+      tags: [car-routing]
+      x-access: admin
+      x-rate-limit: { perMinute: 60 }
+      responses:
+        '200':
+          description: One entry per enabled city of transit-data.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CarRouting'
+                additionalProperties: false
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+
+  /admin/car-routing/{cityCode}:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/CorrelationId'
+      - $ref: './common.yaml#/components/parameters/UserId'
+      - $ref: './common.yaml#/components/parameters/UserRole'
+      - name: cityCode
+        in: path
+        required: true
+        schema:
+          $ref: './common.yaml#/components/schemas/CityCode'
+    put:
+      operationId: setCarRouting
+      summary: Use this OSRM server for the car times of a city
+      description: |
+        The address is used for the next maps of the city; maps computed before keep their car
+        times until they expire.
+      tags: [car-routing]
+      x-access: admin
+      x-rate-limit: { perMinute: 20 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetCarRoutingRequest'
+            example: { osrmUrl: 'https://router.project-osrm.org' }
+      responses:
+        '200':
+          description: The car routing of the city now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarRouting'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+    delete:
+      operationId: resetCarRouting
+      summary: Forget the address set by the admin; the configured or default server is used again
+      tags: [car-routing]
+      x-access: admin
+      x-rate-limit: { perMinute: 20 }
+      responses:
+        '200':
+          description: The car routing of the city now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CarRouting'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+
   /health/live:
     $ref: './common.yaml#/components/pathItems/HealthLive'
   /health/ready:
@@ -182,6 +270,35 @@ components:
         $ref: './common.yaml#/components/schemas/Uuid'
 
   schemas:
+    CarRouting:
+      type: object
+      required: [cityCode, osrmUrl, source]
+      properties:
+        cityCode:
+          $ref: './common.yaml#/components/schemas/CityCode'
+        osrmUrl:
+          oneOf:
+            - type: string
+              format: uri
+            - type: 'null'
+          description: OSRM server used for the car times; null when the city has none.
+        source:
+          type: string
+          enum: [admin, configuration, default, none]
+          description: |
+            `admin`: set here; `configuration`: OSRM_URLS of the service (own server);
+            `default`: OSRM_DEFAULT_URL (public demo server); `none`: maps of the city cannot be computed.
+      additionalProperties: false
+    SetCarRoutingRequest:
+      type: object
+      required: [osrmUrl]
+      properties:
+        osrmUrl:
+          type: string
+          format: uri
+          pattern: '^https?://'
+          maxLength: 300
+      additionalProperties: false
     LegendClassCode:
       type: string
       enum: [excellent, good, fair, poor, very_poor, unreachable, no_transit]

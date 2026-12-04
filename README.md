@@ -4,8 +4,9 @@
 
 Web service that shows, for an address, where in the city public transport is about as fast as a
 car and where it is not. The city is split into H3 hexagons; each one is coloured by the ratio of
-travel time by public transport to travel time by car. Pilot cities: Warsaw and Vilnius. Data:
-open GTFS timetables and OpenStreetMap.
+travel time by public transport to travel time by car. Warsaw is preset; an administrator adds
+other cities by name (boundary from OpenStreetMap) and imports their timetable. Data: open GTFS
+timetables and OpenStreetMap.
 
 ## Structure
 
@@ -44,7 +45,7 @@ pnpm db:migrate                 # node-pg-migrate per service, as app_admin
 pnpm db:seed                    # reference data
 pnpm db:smoke                   # prints SMOKE TEST PASSED
 pnpm db:dict                    # regenerates docs/db/data-dictionary.md
-pnpm transit:grid --city waw    # H3 grid from the city boundary (also --city vno)
+pnpm transit:grid --city waw    # H3 grid from the city boundary (other cities: added on the admin page)
 pnpm db:seed:test               # testville feed (active for waw), demo accounts and data
 ```
 
@@ -58,7 +59,7 @@ Each service reads the root `.env` and its own `services/<name>/.env` (copy its 
 To see the map: start the services and the gateway (`pnpm --filter @heatmap/<name> dev` for
 `identity`, `transit-data`, `accessibility`, `places` and `gateway`; without OSRM data, start the
 car-time stub first with `PORT=5000 node services/accessibility/src/test-support/osrm-stub.ts` and
-set `OSRM_URL_VNO`/`OSRM_URL_WAW` to it), then `pnpm web:dev` and open http://localhost:5173.
+set `OSRM_URLS=waw=http://localhost:5000` and `OSRM_DEFAULT_URL=http://localhost:5000`), then `pnpm web:dev` and open http://localhost:5173.
 
 Everything in containers instead (testville as the Warsaw feed, stand-ins for OSRM and the
 geocoder): `pnpm full:up`, then http://localhost:8000 (demo accounts as above). End-to-end tests

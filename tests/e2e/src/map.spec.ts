@@ -33,9 +33,4 @@ test.describe('map (anonymous)', () => {
     await expect(page.locator('.status.error')).toContainText('outside the selected city');
     await expect(page.locator('.status.error')).toContainText('Reference:');
   });
-
-  test('a city without a timetable says so', async ({ page }) => {
-    await page.goto('/cities/vno');
-    await expect(page.getByText('There is no timetable for Vilnius yet.')).toBeVisible();
-  });
 });

@@ -18,7 +18,35 @@ export interface CityRow {
   readonly feedVersionId: number | null;
   readonly validFrom: string | null;
   readonly validTo: string | null;
+  readonly isEnabled: boolean;
+  /** Cells of the grid. */
+  readonly cellCount: number;
 }
+
+export interface NewCity {
+  readonly code: string;
+  readonly name: string;
+  readonly countryCode: string;
+  readonly timezone: string;
+  readonly h3Resolution: number;
+  /** GeoJSON Polygon or MultiPolygon. */
+  readonly boundaryGeoJson: string;
+}
+
+export interface FeedSourceRecord {
+  readonly cityId: number;
+  readonly code: string;
+  readonly name: string;
+  readonly url: string;
+  readonly license: string;
+}
+
+/**
+ * A GeoJSON boundary as the stored MultiPolygon: made valid (a simplified OSM polygon may
+ * touch itself) and reduced to its polygon parts.
+ */
+const boundaryOf = (geoJson: string) =>
+  sql`ST_Multi(ST_CollectionExtract(ST_MakeValid(ST_SetSRID(ST_GeomFromGeoJSON(${geoJson}), 4326)), 3))`;
 
 function selectCities(db: Database) {
   const active = db
@@ -47,6 +75,8 @@ function selectCities(db: Database) {
       feedVersionId: active.feedVersionId,
       validFrom: active.validFrom,
       validTo: active.validTo,
+      isEnabled: cities.isEnabled,
+      cellCount: sql<number>`(SELECT count(*)::int FROM ${hexCells} WHERE ${hexCells.cityId} = ${cities.cityId})`,
     })
     .from(cities)
     .leftJoinLateral(active, sql`true`)
@@ -55,6 +85,66 @@ function selectCities(db: Database) {
 
 export async function listEnabledCities(db: Database): Promise<CityRow[]> {
   return selectCities(db).where(eq(cities.isEnabled, true)).orderBy(asc(cities.name));
+}
+
+/** Every city, disabled ones included (admin). */
+export async function listAllCities(db: Database): Promise<CityRow[]> {
+  return selectCities(db).orderBy(asc(cities.name));
+}
+
+/** Stores a city; a taken code fails with 23505 (unique violation). */
+export async function insertCity(db: Database, city: NewCity): Promise<number> {
+  const rows = await db
+    .insert(cities)
+    .values({
+      code: city.code,
+      name: city.name,
+      countryCode: city.countryCode,
+      timezone: city.timezone,
+      h3Resolution: city.h3Resolution,
+      bounds: boundaryOf(city.boundaryGeoJson),
+    })
+    .returning({ cityId: cities.cityId });
+  const row = rows[0];
+  if (row === undefined) {
+    throw new Error('the city was not inserted');
+  }
+  return row.cityId;
+}
+
+/** Name and visibility; returns false when there is no such city. */
+export async function updateCity(
+  db: Database,
+  code: string,
+  change: { readonly name?: string; readonly isEnabled?: boolean },
+): Promise<boolean> {
+  const rows = await db
+    .update(cities)
+    .set({
+      ...(change.name === undefined ? {} : { name: change.name }),
+      ...(change.isEnabled === undefined ? {} : { isEnabled: change.isEnabled }),
+    })
+    .where(eq(cities.code, code))
+    .returning({ cityId: cities.cityId });
+  return rows.length > 0;
+}
+
+export async function listFeedSources(db: Database): Promise<FeedSourceRecord[]> {
+  return db
+    .select({
+      cityId: feedSources.cityId,
+      code: feedSources.code,
+      name: feedSources.name,
+      url: feedSources.url,
+      license: feedSources.license,
+    })
+    .from(feedSources)
+    .orderBy(asc(feedSources.code));
+}
+
+/** A taken source code fails with 23505. */
+export async function insertFeedSource(db: Database, source: FeedSourceRecord): Promise<void> {
+  await db.insert(feedSources).values(source);
 }
 
 export async function findCity(db: Database, code: string): Promise<CityRow | undefined> {
@@ -92,7 +182,7 @@ export async function replaceGrid(
 ): Promise<{ removed: number; added: number; total: number }> {
   await db
     .update(cities)
-    .set({ bounds: sql`ST_SetSRID(ST_GeomFromGeoJSON(${boundaryGeoJson}), 4326)` })
+    .set({ bounds: boundaryOf(boundaryGeoJson) })
     .where(eq(cities.cityId, cityId));
   const ids = cells.map((c) => c.h3);
   const removed = await db

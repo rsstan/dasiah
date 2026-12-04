@@ -1,5 +1,6 @@
 // Everything handlers and use cases need; created once in app.ts.
 import type { Database, Logger, OutboxPublisher, Pool } from '@heatmap/common';
+import type { BoundarySearch } from './boundaries/nominatim.ts';
 import type { Config } from './config.ts';
 import type { Storage } from './storage.ts';
 
@@ -11,4 +12,6 @@ export interface AppContext {
   readonly db: Database;
   readonly outbox: OutboxPublisher;
   readonly storage: Storage;
+  /** Boundaries of cities by name (OpenStreetMap), for the admin. */
+  readonly boundaries: BoundarySearch;
 }

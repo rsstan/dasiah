@@ -109,6 +109,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/car-routing": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Car routing (OSRM) of every city and where its address comes from */
+        get: operations["listCarRouting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/car-routing/{cityCode}": {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path: {
+                cityCode: components["schemas"]["CityCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use this OSRM server for the car times of a city
+         * @description The address is used for the next maps of the city; maps computed before keep their car
+         *     times until they expire.
+         */
+        put: operations["setCarRouting"];
+        post?: never;
+        /** Forget the address set by the admin; the configured or default server is used again */
+        delete: operations["resetCarRouting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health/live": {
         parameters: {
             query?: never;
@@ -147,6 +208,21 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CarRouting: {
+            cityCode: components["schemas"]["CityCode"];
+            /** @description OSRM server used for the car times; null when the city has none. */
+            osrmUrl: string | null;
+            /**
+             * @description `admin`: set here; `configuration`: OSRM_URLS of the service (own server);
+             *     `default`: OSRM_DEFAULT_URL (public demo server); `none`: maps of the city cannot be computed.
+             * @enum {string}
+             */
+            source: "admin" | "configuration" | "default" | "none";
+        };
+        SetCarRoutingRequest: {
+            /** Format: uri */
+            osrmUrl: string;
+        };
         /** @enum {string} */
         LegendClassCode: "excellent" | "good" | "fair" | "poor" | "very_poor" | "unreachable" | "no_transit";
         LegendClass: {
@@ -330,6 +406,16 @@ export interface components {
                 "application/problem+json": components["schemas"]["Problem"];
             };
         };
+        /** @description The caller is authenticated but not allowed to do this. */
+        Forbidden: {
+            headers: {
+                "X-Correlation-Id": components["headers"]["CorrelationId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["Problem"];
+            };
+        };
         /** @description The process is up. */
         HealthLive: {
             headers: {
@@ -367,6 +453,10 @@ export interface components {
         CorrelationId: string;
         /** @description Id of the signed-in user, absent for anonymous requests. Set by the gateway only. */
         UserIdOptional: components["schemas"]["Uuid"];
+        /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+        UserId: components["schemas"]["Uuid"];
+        /** @description Role of the signed-in user. Set by the gateway only. */
+        UserRole: "user" | "admin";
     };
     requestBodies: never;
     headers: {
@@ -548,6 +638,118 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            500: components["responses"]["InternalError"];
+        };
+    };
+    listCarRouting: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per enabled city of transit-data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["CarRouting"][];
+                    };
+                };
+            };
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    setCarRouting: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path: {
+                cityCode: components["schemas"]["CityCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "osrmUrl": "https://router.project-osrm.org"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetCarRoutingRequest"];
+            };
+        };
+        responses: {
+            /** @description The car routing of the city now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarRouting"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["InternalError"];
+        };
+    };
+    resetCarRouting: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+                /** @description Id of the signed-in user. Set by the gateway after verifying the access token; a client value is always stripped. */
+                "X-User-Id": components["parameters"]["UserId"];
+                /** @description Role of the signed-in user. Set by the gateway only. */
+                "X-User-Role": components["parameters"]["UserRole"];
+            };
+            path: {
+                cityCode: components["schemas"]["CityCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The car routing of the city now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarRouting"];
+                };
+            };
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["InternalError"];
         };
     };

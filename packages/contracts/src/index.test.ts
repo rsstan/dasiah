@@ -31,7 +31,7 @@ function gatewayOperation(method: string, path: string): Operation {
 
 describe('gateway route table', () => {
   it('has every public operation of the contracts and no internal path', () => {
-    expect(routes).toHaveLength(24);
+    expect(routes).toHaveLength(32);
     expect(routes.some((r) => r.path.startsWith('/internal') || r.path.startsWith('/.well-known'))).toBe(false);
     expect(new Set(routes.map((r) => r.operationId)).size).toBe(routes.length);
   });
@@ -54,6 +54,9 @@ describe('gateway route table', () => {
       rateLimit: { perMinute: 20, anonymousPerMinute: 6 },
     });
     expect(routes.filter((r) => r.path.startsWith('/admin')).every((r) => r.access === 'admin')).toBe(true);
+    // Cities are added by the admin in transit-data; their car routing is set in accessibility.
+    expect(find('POST', '/admin/cities')).toMatchObject({ service: 'transit-data', access: 'admin' });
+    expect(find('PUT', '/admin/car-routing/{cityCode}')).toMatchObject({ service: 'accessibility', access: 'admin' });
   });
 
   it('documents 401/403/429 at the gateway and hides the identity headers', () => {

@@ -317,6 +317,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/boundaries": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find the administrative boundary of a city by name (OpenStreetMap Nominatim)
+         * @description Candidates for a new city: name, country, centre, bounding box and the boundary polygon,
+         *     simplified. Places without a polygon are left out.
+         */
+        get: operations["searchBoundaries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cities": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Every city, disabled ones included, with its grid size and feed sources */
+        get: operations["listAdminCities"];
+        put?: never;
+        /**
+         * Add a city and build its grid
+         * @description Stores the city with its boundary and builds the H3 grid inside it (cell centres inside
+         *     the boundary). The city is listed at once; maps can be computed after a feed of one of
+         *     its sources is imported and activated.
+         */
+        post: operations["createCity"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/cities/{code}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename a city, or hide it from users (disable) and show it again */
+        patch: operations["updateCity"];
+        trace?: never;
+    };
+    "/admin/cities/{code}/feed-sources": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a GTFS feed source (download address) to a city */
+        post: operations["createFeedSource"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/legend": {
         parameters: {
             query?: never;
@@ -417,6 +523,59 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/car-routing": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        /** Car routing (OSRM) of every city and where its address comes from */
+        get: operations["listCarRouting"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/car-routing/{cityCode}": {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                cityCode: components["schemas"]["CityCode"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Use this OSRM server for the car times of a city
+         * @description The address is used for the next maps of the city; maps computed before keep their car
+         *     times until they expire.
+         */
+        put: operations["setCarRouting"];
+        post?: never;
+        /** Forget the address set by the admin; the configured or default server is used again */
+        delete: operations["resetCarRouting"];
         options?: never;
         head?: never;
         patch?: never;
@@ -569,6 +728,34 @@ export interface components {
             validTo: string;
         };
         AddressText: string;
+        AdminCity: {
+            code: components["schemas"]["CityCode"];
+            name: string;
+            countryCode: string;
+            timezone: string;
+            h3Resolution: number;
+            bounds: components["schemas"]["BoundingBox"];
+            isEnabled: boolean;
+            /** @description Cells of the grid. */
+            cellCount: number;
+            activeFeed: components["schemas"]["ActiveFeed"] | null;
+            feedSources: components["schemas"]["FeedSource"][];
+        };
+        BoundaryCandidate: {
+            /**
+             * @description OpenStreetMap object, e.g. `relation/1529146`.
+             * @example relation/1529146
+             */
+            osmId: string;
+            /** @example Vilnius */
+            name: string;
+            /** @example Vilnius, Vilnius city municipality, Vilnius County, Lithuania */
+            displayName: string;
+            countryCode: string | null;
+            center: components["schemas"]["Coordinates"];
+            bounds: components["schemas"]["BoundingBox"];
+            boundary: components["schemas"]["GeoJsonArea"];
+        };
         /** @description West, south, east, north in degrees (WGS 84). */
         BoundingBox: {
             west: number;
@@ -619,6 +806,17 @@ export interface components {
             resolution: number;
             cells: components["schemas"]["CellResult"][];
         };
+        CarRouting: {
+            cityCode: components["schemas"]["CityCode"];
+            /** @description OSRM server used for the car times; null when the city has none. */
+            osrmUrl: string | null;
+            /**
+             * @description `admin`: set here; `configuration`: OSRM_URLS of the service (own server);
+             *     `default`: OSRM_DEFAULT_URL (public demo server); `none`: maps of the city cannot be computed.
+             * @enum {string}
+             */
+            source: "admin" | "configuration" | "default" | "none";
+        };
         CellResult: {
             h3: components["schemas"]["H3Cell"];
             /** @description Door-to-door seconds by public transport or on foot; null = not reachable. */
@@ -665,6 +863,16 @@ export interface components {
             lat: number;
             lon: number;
         };
+        CreateCityRequest: {
+            code: components["schemas"]["CityCode"];
+            name: string;
+            countryCode: string;
+            /** @description IANA time zone, e.g. Europe/Vilnius. */
+            timezone: string;
+            /** @default 9 */
+            h3Resolution: number;
+            boundary: components["schemas"]["GeoJsonArea"];
+        };
         CreatePlaceRequest: {
             kind: components["schemas"]["PlaceKind"];
             label: components["schemas"]["PlaceLabel"];
@@ -680,6 +888,13 @@ export interface components {
          * @description Case-insensitive; stored once per account.
          */
         Email: string;
+        FeedSource: {
+            code: components["schemas"]["FeedSourceCode"];
+            name: string;
+            /** Format: uri */
+            url: string;
+            license: string;
+        };
         /** @example waw_ztm */
         FeedSourceCode: string;
         /** @enum {string} */
@@ -709,6 +924,12 @@ export interface components {
             displayName: string;
             lat: number;
             lon: number;
+        };
+        /** @description GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84). */
+        GeoJsonArea: {
+            /** @enum {string} */
+            type: "Polygon" | "MultiPolygon";
+            coordinates: unknown[][];
         };
         /**
          * @description H3 cell index, 15 hexadecimal characters.
@@ -816,6 +1037,10 @@ export interface components {
             /** Format: date-time */
             updatedAt: string;
         };
+        SetCarRoutingRequest: {
+            /** Format: uri */
+            osrmUrl: string;
+        };
         TokenResponse: {
             /** @description JWT for the `Authorization: Bearer` header. */
             accessToken: string;
@@ -823,6 +1048,11 @@ export interface components {
             tokenType: "Bearer";
             /** @description Lifetime of the access token in seconds. */
             expiresIn: number;
+        };
+        UpdateCityRequest: {
+            name?: string;
+            /** @description A disabled city is not listed to users and gets no maps. */
+            isEnabled?: boolean;
         };
         UpdatePlaceRequest: {
             kind?: components["schemas"]["PlaceKind"];
@@ -1516,6 +1746,243 @@ export interface operations {
             503: components["responses"]["ServiceUnavailable"];
         };
     };
+    searchBoundaries: {
+        parameters: {
+            query: {
+                /** @example Vilnius */
+                q: string;
+            };
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Candidates, best match first (at most 5). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["BoundaryCandidate"][];
+                    };
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listAdminCities: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cities by name. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["AdminCity"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createCity: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "vno",
+                 *       "name": "Vilnius",
+                 *       "countryCode": "LT",
+                 *       "timezone": "Europe/Vilnius",
+                 *       "h3Resolution": 9,
+                 *       "boundary": {
+                 *         "type": "Polygon",
+                 *         "coordinates": [
+                 *           [
+                 *             [
+                 *               25.02,
+                 *               54.57
+                 *             ],
+                 *             [
+                 *               25.48,
+                 *               54.57
+                 *             ],
+                 *             [
+                 *               25.48,
+                 *               54.83
+                 *             ],
+                 *             [
+                 *               25.02,
+                 *               54.83
+                 *             ],
+                 *             [
+                 *               25.02,
+                 *               54.57
+                 *             ]
+                 *           ]
+                 *         ]
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateCityRequest"];
+            };
+        };
+        responses: {
+            /** @description The city with its grid. */
+            201: {
+                headers: {
+                    Location: components["headers"]["Location"];
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Unprocessable"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    updateCity: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "isEnabled": false
+                 *     }
+                 */
+                "application/json": components["schemas"]["UpdateCityRequest"];
+            };
+        };
+        responses: {
+            /** @description The city after the change. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCity"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    createFeedSource: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                code: components["parameters"]["CityCodePath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "code": "vno_vvt",
+                 *       "name": "Vilnius public transport (stops.lt)",
+                 *       "url": "https://www.stops.lt/vilnius/vilnius/gtfs.zip",
+                 *       "license": "Open data of Vilnius city"
+                 *     }
+                 */
+                "application/json": components["schemas"]["FeedSource"];
+            };
+        };
+        responses: {
+            /** @description The source; import its feed with `POST /admin/feed-sources/{code}/import`. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedSource"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
     getLegend: {
         parameters: {
             query?: never;
@@ -1687,6 +2154,115 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    listCarRouting: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One entry per enabled city of transit-data. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["CarRouting"][];
+                    };
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    setCarRouting: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                cityCode: components["schemas"]["CityCode"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "osrmUrl": "https://router.project-osrm.org"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetCarRoutingRequest"];
+            };
+        };
+        responses: {
+            /** @description The car routing of the city now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarRouting"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            429: components["responses"]["TooManyRequests"];
+            500: components["responses"]["InternalError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    resetCarRouting: {
+        parameters: {
+            query?: never;
+            header?: {
+                /**
+                 * @description Request correlation id. The gateway creates one (UUID) when the client sends none and
+                 *     forwards it; every service logs it, returns it and passes it on.
+                 */
+                "X-Correlation-Id"?: components["parameters"]["CorrelationId"];
+            };
+            path: {
+                cityCode: components["schemas"]["CityCode"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The car routing of the city now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CarRouting"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             500: components["responses"]["InternalError"];
             503: components["responses"]["ServiceUnavailable"];

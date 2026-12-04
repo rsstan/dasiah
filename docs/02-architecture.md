@@ -13,7 +13,9 @@ database and broker are not counted as business services.
 | `places` | Addresses: geocoding with cache, saved places, search history | `places` | calls a geocoder and `transit-data` (`GET /cities`); consumes `accessibility.calculation.completed.v1`, `identity.user.deleted.v1` |
 
 Supporting components: `gateway` (single public entry point), `web` (frontend), PostgreSQL,
-RabbitMQ, Redis, OSRM (one instance per city), Jaeger.
+RabbitMQ, Redis, OSRM (an own instance per city where built, otherwise the public demo server; set
+per city by the admin), Jaeger. Cities are not fixed: an admin adds them (boundary from
+OpenStreetMap), and `accessibility` serves every enabled city of `transit-data`.
 
 ### Why this split
 

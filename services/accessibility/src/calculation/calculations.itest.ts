@@ -35,7 +35,7 @@ const captured = captureLogger('accessibility');
 
 /** Calls the service and checks the body against the contract for documented JSON answers. */
 async function call(
-  method: 'GET' | 'POST',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
   path: string,
   options: { body?: object; headers?: Record<string, string> } = {},
@@ -66,6 +66,7 @@ beforeAll(async () => {
     startOsrmStub(),
   ]);
   transit.active.set('waw', { feedVersionId: 1, cityCode: 'waw', validFrom: '2026-11-01', validTo: '2027-03-31' });
+  transit.cities.add('vno'); // listed, no timetable
   const config = loadServiceConfig({
     SERVICE_NAME: 'accessibility',
     PORT: '3003',
@@ -73,8 +74,7 @@ beforeAll(async () => {
     DATABASE_URL: db.url('svc_accessibility'),
     AMQP_URL: broker.url,
     TRANSIT_URL: transit.url,
-    CITIES: 'waw,vno', // vno: no timetable
-    OSRM_URL_WAW: osrm.url,
+    OSRM_URLS: `waw=${osrm.url}`,
     OSRM_TIMEOUT_MS: '2000',
     MAX_PARALLEL_CALCS: '1',
     MAX_QUEUED_CALCS: '1',
@@ -334,6 +334,43 @@ describe('events and housekeeping', () => {
       [id],
     );
     expect(left.rows[0]?.n).toBe(0);
+  });
+});
+
+describe('car routing per city', () => {
+  const ADMIN = { 'x-user-id': USER, 'x-user-role': 'admin' };
+  const routing = async () =>
+    (await call('GET', '/admin/car-routing', '/admin/car-routing', { headers: ADMIN })).json().items;
+
+  it('shows where the OSRM address of each city comes from; admins only', async () => {
+    expect(await routing()).toEqual([
+      { cityCode: 'vno', osrmUrl: null, source: 'none' },
+      { cityCode: 'waw', osrmUrl: osrm.url, source: 'configuration' },
+    ]);
+    expect((await call('GET', '/admin/car-routing', '/admin/car-routing')).statusCode).toBe(403);
+  });
+
+  it('uses the address the admin sets for the next maps, and the configured one after a reset', async () => {
+    const set = await call('PUT', '/admin/car-routing/waw', '/admin/car-routing/{cityCode}', {
+      headers: ADMIN,
+      body: { osrmUrl: 'http://127.0.0.1:9/' },
+    });
+    expect(set.json()).toEqual({ cityCode: 'waw', osrmUrl: 'http://127.0.0.1:9', source: 'admin' });
+    const broken = await calculate({ cityCode: 'waw', origin: A, date: '2026-12-02', time: '11:15' });
+    expect(broken.json()).toMatchObject({ status: 503, type: '/problems/car-routing-unavailable' });
+
+    const reset = await call('DELETE', '/admin/car-routing/waw', '/admin/car-routing/{cityCode}', { headers: ADMIN });
+    expect(reset.json()).toEqual({ cityCode: 'waw', osrmUrl: osrm.url, source: 'configuration' });
+    const fine = await calculate({ cityCode: 'waw', origin: A, date: '2026-12-02', time: '11:20' });
+    expect(fine.json()).toMatchObject({ status: 'done' });
+  });
+
+  it('503 for a city without any car routing', async () => {
+    transit.active.set('vno', { feedVersionId: 7, cityCode: 'vno', validFrom: '2026-11-01', validTo: '2027-03-31' });
+    // The testville cells are near Warsaw; labelled vno by the stand-in they still make a grid.
+    await service.loader.loadAll(['vno'], service.ctx.db);
+    const res = await calculate({ cityCode: 'vno', origin: A, date: '2026-12-02' });
+    expect(res.json()).toMatchObject({ status: 503, type: '/problems/car-routing-unavailable' });
   });
 });
 

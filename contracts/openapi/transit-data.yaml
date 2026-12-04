@@ -212,6 +212,210 @@ paths:
         '500':
           $ref: './common.yaml#/components/responses/InternalError'
 
+  /admin/boundaries:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/CorrelationId'
+      - $ref: './common.yaml#/components/parameters/UserId'
+      - $ref: './common.yaml#/components/parameters/UserRole'
+    get:
+      operationId: searchBoundaries
+      summary: Find the administrative boundary of a city by name (OpenStreetMap Nominatim)
+      description: |
+        Candidates for a new city: name, country, centre, bounding box and the boundary polygon,
+        simplified. Places without a polygon are left out.
+      tags: [admin]
+      x-access: admin
+      x-rate-limit: { perMinute: 20 }
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 2
+            maxLength: 120
+          example: Vilnius
+      responses:
+        '200':
+          description: Candidates, best match first (at most 5).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    maxItems: 5
+                    items:
+                      $ref: '#/components/schemas/BoundaryCandidate'
+                additionalProperties: false
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '503':
+          $ref: './common.yaml#/components/responses/ServiceUnavailable'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+
+  /admin/cities:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/CorrelationId'
+      - $ref: './common.yaml#/components/parameters/UserId'
+      - $ref: './common.yaml#/components/parameters/UserRole'
+    get:
+      operationId: listAdminCities
+      summary: Every city, disabled ones included, with its grid size and feed sources
+      tags: [admin]
+      x-access: admin
+      x-rate-limit: { perMinute: 60 }
+      responses:
+        '200':
+          description: Cities by name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AdminCity'
+                additionalProperties: false
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+    post:
+      operationId: createCity
+      summary: Add a city and build its grid
+      description: |
+        Stores the city with its boundary and builds the H3 grid inside it (cell centres inside
+        the boundary). The city is listed at once; maps can be computed after a feed of one of
+        its sources is imported and activated.
+      tags: [admin]
+      x-access: admin
+      x-rate-limit: { perMinute: 6 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCityRequest'
+            example:
+              {
+                code: vno,
+                name: Vilnius,
+                countryCode: LT,
+                timezone: Europe/Vilnius,
+                h3Resolution: 9,
+                boundary:
+                  {
+                    type: Polygon,
+                    coordinates: [[[25.02, 54.57], [25.48, 54.57], [25.48, 54.83], [25.02, 54.83], [25.02, 54.57]]],
+                  },
+              }
+      responses:
+        '201':
+          description: The city with its grid.
+          headers:
+            Location:
+              $ref: './common.yaml#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCity'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '422':
+          $ref: './common.yaml#/components/responses/Unprocessable'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+
+  /admin/cities/{code}:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/CorrelationId'
+      - $ref: './common.yaml#/components/parameters/UserId'
+      - $ref: './common.yaml#/components/parameters/UserRole'
+      - $ref: '#/components/parameters/CityCodePath'
+    patch:
+      operationId: updateCity
+      summary: Rename a city, or hide it from users (disable) and show it again
+      tags: [admin]
+      x-access: admin
+      x-rate-limit: { perMinute: 20 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCityRequest'
+            example: { isEnabled: false }
+      responses:
+        '200':
+          description: The city after the change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminCity'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+
+  /admin/cities/{code}/feed-sources:
+    parameters:
+      - $ref: './common.yaml#/components/parameters/CorrelationId'
+      - $ref: './common.yaml#/components/parameters/UserId'
+      - $ref: './common.yaml#/components/parameters/UserRole'
+      - $ref: '#/components/parameters/CityCodePath'
+    post:
+      operationId: createFeedSource
+      summary: Add a GTFS feed source (download address) to a city
+      tags: [admin]
+      x-access: admin
+      x-rate-limit: { perMinute: 6 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedSource'
+            example:
+              {
+                code: vno_vvt,
+                name: Vilnius public transport (stops.lt),
+                url: 'https://www.stops.lt/vilnius/vilnius/gtfs.zip',
+                license: Open data of Vilnius city,
+              }
+      responses:
+        '201':
+          description: The source; import its feed with `POST /admin/feed-sources/{code}/import`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedSource'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+        '409':
+          $ref: './common.yaml#/components/responses/Conflict'
+        '500':
+          $ref: './common.yaml#/components/responses/InternalError'
+
   /internal/cities/{code}/active-feed:
     parameters:
       - $ref: './common.yaml#/components/parameters/CorrelationId'
@@ -382,6 +586,138 @@ components:
           oneOf:
             - $ref: '#/components/schemas/ActiveFeed'
             - type: 'null'
+      additionalProperties: false
+    GeoJsonArea:
+      type: object
+      description: GeoJSON Polygon or MultiPolygon, positions as [lon, lat] (WGS 84).
+      required: [type, coordinates]
+      properties:
+        type:
+          type: string
+          enum: [Polygon, MultiPolygon]
+        coordinates:
+          type: array
+          minItems: 1
+          items:
+            type: array
+      additionalProperties: false
+    BoundaryCandidate:
+      type: object
+      required: [osmId, name, displayName, countryCode, center, bounds, boundary]
+      properties:
+        osmId:
+          type: string
+          description: OpenStreetMap object, e.g. `relation/1529146`.
+          examples: [relation/1529146]
+        name:
+          type: string
+          examples: [Vilnius]
+        displayName:
+          type: string
+          examples: ['Vilnius, Vilnius city municipality, Vilnius County, Lithuania']
+        countryCode:
+          oneOf:
+            - type: string
+              pattern: '^[A-Z]{2}$'
+            - type: 'null'
+        center:
+          $ref: './common.yaml#/components/schemas/Coordinates'
+        bounds:
+          $ref: '#/components/schemas/BoundingBox'
+        boundary:
+          $ref: '#/components/schemas/GeoJsonArea'
+      additionalProperties: false
+    CreateCityRequest:
+      type: object
+      required: [code, name, countryCode, timezone, boundary]
+      properties:
+        code:
+          $ref: './common.yaml#/components/schemas/CityCode'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        countryCode:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: IANA time zone, e.g. Europe/Vilnius.
+        h3Resolution:
+          type: integer
+          minimum: 7
+          maximum: 10
+          default: 9
+        boundary:
+          $ref: '#/components/schemas/GeoJsonArea'
+      additionalProperties: false
+    UpdateCityRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 80
+        isEnabled:
+          type: boolean
+          description: A disabled city is not listed to users and gets no maps.
+      additionalProperties: false
+    FeedSource:
+      type: object
+      required: [code, name, url, license]
+      properties:
+        code:
+          $ref: '#/components/schemas/FeedSourceCode'
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        url:
+          type: string
+          format: uri
+          pattern: '^https?://'
+          maxLength: 500
+        license:
+          type: string
+          minLength: 1
+          maxLength: 300
+      additionalProperties: false
+    AdminCity:
+      type: object
+      required: [code, name, countryCode, timezone, h3Resolution, bounds, isEnabled, cellCount, activeFeed, feedSources]
+      properties:
+        code:
+          $ref: './common.yaml#/components/schemas/CityCode'
+        name:
+          type: string
+        countryCode:
+          type: string
+          pattern: '^[A-Z]{2}$'
+        timezone:
+          type: string
+        h3Resolution:
+          type: integer
+          minimum: 7
+          maximum: 10
+        bounds:
+          $ref: '#/components/schemas/BoundingBox'
+        isEnabled:
+          type: boolean
+        cellCount:
+          type: integer
+          minimum: 0
+          description: Cells of the grid.
+        activeFeed:
+          oneOf:
+            - $ref: '#/components/schemas/ActiveFeed'
+            - type: 'null'
+        feedSources:
+          type: array
+          items:
+            $ref: '#/components/schemas/FeedSource'
       additionalProperties: false
     ActiveFeed:
       type: object

@@ -14,10 +14,11 @@ import {
   type Logger,
 } from '@heatmap/common';
 import { CalculationService } from './calculation/calculations.ts';
-import { OsrmClient } from './car/osrm.ts';
+import { CarRouting } from './car/routing.ts';
 import type { Config } from './config.ts';
 import type { AppContext } from './context.ts';
 import { registerRoutes } from './http/routes.ts';
+import { CityDirectory } from './timetables/cities.ts';
 import { TimetableLoader } from './timetables/loader.ts';
 import { TimetableStore } from './timetables/store.ts';
 import { TransitClient } from './timetables/transit-client.ts';
@@ -49,6 +50,7 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
   const transit = new TransitClient(config.TRANSIT_URL, logger, config.TRANSIT_TIMEOUT_MS);
   const timetables = new TimetableStore(transit, logger, config.TIMETABLE_CACHE_SIZE);
   const loader = new TimetableLoader(timetables, transit, logger);
+  const cities = new CityDirectory(transit, config.CITIES);
 
   const broker = new Broker({ url: config.AMQP_URL, service: SERVICE, logger });
   const outbox = new OutboxPublisher({
@@ -64,41 +66,32 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     schema: SCHEMA,
     consumer: SERVICE,
     logger,
-    handlers: loader.handlers(config.CITIES),
+    handlers: loader.handlers((city) => cities.accepts(city)),
   });
   broker.attach(outbox);
   broker.attach(consumer);
 
   // Timetables first, then messages: an activation arriving now is applied after the start-up load.
   const db = createDatabase(pool);
-  await loader.loadAll(config.CITIES, db);
-  const stopRetry = loader.retryMissing(config.CITIES, db, config.TIMETABLE_RETRY_MS);
+  const listed = await cities.refresh().catch((error: unknown) => {
+    logger.error({ err: error }, 'city list of transit-data not available at start-up, will retry');
+    return [];
+  });
+  await loader.loadAll(listed, db);
+  const stopRetry = loader.retryMissing(() => cities.refresh(), db, config.TIMETABLE_RETRY_MS);
   await broker.start();
   outbox.start();
 
-  const ctx: AppContext = { config, logger, db, outbox, timetables };
-
-  const osrmUrls: Record<string, string | undefined> = { waw: config.OSRM_URL_WAW, vno: config.OSRM_URL_VNO };
-  const osrm = new Map<string, OsrmClient>();
-  for (const city of config.CITIES) {
-    const url = osrmUrls[city];
-    if (url === undefined) {
-      logger.warn({ city }, 'no OSRM configured: maps of this city cannot be computed');
-      continue;
-    }
-    osrm.set(
-      city,
-      new OsrmClient(city, url, logger, {
-        chunkSize: config.OSRM_CHUNK_SIZE,
-        parallel: config.OSRM_PARALLEL,
-        minIntervalMs: config.OSRM_MIN_INTERVAL_MS,
-        timeoutMs: config.OSRM_TIMEOUT_MS,
-        factor: config.CAR_TIME_FACTOR,
-        overheadS: config.CAR_OVERHEAD_S,
-      }),
-    );
-  }
-  const calculations = new CalculationService(ctx, osrm);
+  const ctx: AppContext = {
+    config,
+    logger,
+    db,
+    outbox,
+    timetables,
+    cities,
+    carRouting: new CarRouting(db, config, logger),
+  };
+  const calculations = new CalculationService(ctx);
   const interrupted = await calculations.failInterrupted(0);
   if (interrupted > 0) {
     logger.warn({ calculations: interrupted }, 'calculations interrupted by a restart marked failed');

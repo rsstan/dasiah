@@ -16,8 +16,9 @@ scripts/db-seed.sh                 # reference data (upserts)
 
 count() { scripts/db-as.sh superuser -Atqc "$1"; }
 
-# H3 grids of both cities (testville is loaded for waw; a real feed can be imported for either).
-for city in waw vno; do
+# H3 grid of the preset city (testville is loaded for waw); cities added by the admin get theirs
+# when they are added.
+for city in waw; do
   if [ "$(count "SELECT count(*) FROM transit.hex_cells c JOIN transit.cities USING (city_id) WHERE code = '$city'")" = 0 ]; then
     (cd services/transit-data && node src/cli/grid.ts --city "$city")
   fi

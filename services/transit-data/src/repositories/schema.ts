@@ -22,24 +22,24 @@ export const transit = pgSchema('transit');
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-/** A PostGIS polygon in EWKB hex; read with ST_* functions in SQL, never decoded here. */
-const geometryPolygon = customType<{ data: string }>({ dataType: () => 'geometry(Polygon, 4326)' });
+/** A PostGIS area in EWKB hex; written and read with ST_* functions in SQL, never decoded here. */
+const geometryArea = customType<{ data: string }>({ dataType: () => 'geometry(MultiPolygon, 4326)' });
 
 export type FeedStatus = 'downloading' | 'downloaded' | 'staged' | 'validated' | 'active' | 'archived' | 'failed';
 
 export const cities = transit.table('cities', {
-  cityId: smallint('city_id').primaryKey(),
+  cityId: smallint('city_id').primaryKey().generatedByDefaultAsIdentity(),
   code: text('code').notNull(),
   name: text('name').notNull(),
   countryCode: char('country_code', { length: 2 }).notNull(),
   timezone: text('timezone').notNull(),
   h3Resolution: smallint('h3_resolution').notNull().default(9),
-  bounds: geometryPolygon('bounds').notNull(),
+  bounds: geometryArea('bounds').notNull(),
   isEnabled: boolean('is_enabled').notNull().default(true),
 });
 
 export const feedSources = transit.table('feed_sources', {
-  feedSourceId: smallint('feed_source_id').primaryKey(),
+  feedSourceId: smallint('feed_source_id').primaryKey().generatedByDefaultAsIdentity(),
   cityId: smallint('city_id').notNull(),
   code: text('code').notNull(),
   name: text('name').notNull(),

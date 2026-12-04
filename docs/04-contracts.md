@@ -50,6 +50,13 @@ Access: P = public, U = signed-in user, A = admin. Limits are per minute, per us
 | GET `/admin/feed-versions/{id}` | transit-data | A | 60 | One version with import status and error (poll after import) |
 | POST `/admin/feed-sources/{code}/import` | transit-data | A | 6 | Answers 202 `{feedVersionId, status: downloading, duplicate}` at once; download and import run in the background; a failed download or an archive imported before ends as `failed` with the reason; 409 import running |
 | POST `/admin/feed-versions/{id}/activate` | transit-data | A | 6 | Activate a validated version; 409 if not validated |
+| GET `/admin/boundaries?q=` | transit-data | A | 20 | Administrative boundaries of cities by name (OpenStreetMap Nominatim), with polygon; 503 when Nominatim is down |
+| GET `/admin/cities` | transit-data | A | 60 | Every city, hidden ones too, with cell count and feed sources |
+| POST `/admin/cities` | transit-data | A | 6 | `{code, name, countryCode, timezone, h3Resolution?, boundary}` -> 201; the grid is built at once; 409 taken code, 422 unknown time zone or a boundary that is not a city (over `MAX_GRID_CELLS` cells) |
+| PATCH `/admin/cities/{code}` | transit-data | A | 20 | `{name?, isEnabled?}`: rename, hide from users, show again |
+| POST `/admin/cities/{code}/feed-sources` | transit-data | A | 6 | `{code, name, url, license}` -> 201; then import as above; 409 taken code |
+| GET `/admin/car-routing` | accessibility | A | 60 | OSRM server per city and where it comes from (`admin`, `configuration`, `default`, `none`) |
+| PUT / DELETE `/admin/car-routing/{cityCode}` | accessibility | A | 20 | Set the OSRM server of a city; DELETE goes back to the configured or default one |
 | GET `/geocode?city=&q=` | places | P | 30 | Up to 5 candidates `{displayName, lat, lon}` |
 | GET `/places` | places | U | 60 | Saved places |
 | POST `/places` | places | U | 20 | `{kind, label, addressText, cityCode, location: {lat, lon}}`; 409 at 20 places or duplicate label |

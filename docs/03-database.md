@@ -51,6 +51,7 @@ flowchart LR
   subgraph accessibility
     feed_snapshots --> calculations --> calculation_results
     ratio_classes
+    car_routing
     a_outbox[outbox]
     a_inbox[processed_messages]
   end
@@ -64,6 +65,7 @@ flowchart LR
   users -.->|user_id| saved_places
   users -.->|user_id| search_history
   calculations -.->|calculation.completed| search_history
+  cities -.->|city code| car_routing
 
   classDef idn fill:#dbeafe,stroke:#1d4ed8,color:#111;
   classDef trn fill:#dcfce7,stroke:#15803d,color:#111;
@@ -71,7 +73,7 @@ flowchart LR
   classDef plc fill:#f3e8ff,stroke:#7e22ce,color:#111;
   class roles,users,refresh_tokens,audit_log,audit_event_types,i_outbox idn
   class cities,feed_sources,feed_versions,agencies,routes,trips,stop_times,route_types,stops,services,service_dates,transfers,hex_cells,hex_stop_access,t_outbox trn
-  class feed_snapshots,calculations,calculation_results,ratio_classes,a_outbox,a_inbox acc
+  class feed_snapshots,calculations,calculation_results,ratio_classes,car_routing,a_outbox,a_inbox acc
   class place_kinds,saved_places,geocode_cache,search_history,p_inbox plc
 ```
 
@@ -80,6 +82,11 @@ link table (cells and stops through `hex_stop_access`; stops with stops through 
 self-reference (`refresh_tokens.replaced_by`), composite identifying relationships (all GTFS
 tables under `feed_versions`), reference lookups (`roles`, `route_types`, `ratio_classes`,
 `place_kinds`, `audit_event_types`).
+
+Cities and feed sources are partly reference data (Warsaw, ids below 100) and partly added by the
+admin (generated ids from 100, migration `0006_cities_added_by_admin`); a city's boundary is a
+MultiPolygon. The OSRM server an admin chooses for a city lives in `accessibility.car_routing`
+(keyed by the city code, no foreign key across services).
 
 ## Data layers
 

@@ -18,6 +18,22 @@ END $$;
 
 -- ================================================= transit: staging -> core -> active
 SET ROLE svc_transit;
+-- A city added by the admin: generated id from 100, boundary stored as MultiPolygon.
+INSERT INTO transit.cities (code, name, country_code, timezone, bounds)
+VALUES ('smk', 'Smoke', 'LT', 'Europe/Vilnius', ST_Multi(ST_MakeEnvelope(25.0, 54.0, 25.1, 54.1, 4326)));
+INSERT INTO transit.feed_sources (city_id, code, name, url, license)
+SELECT city_id, 'smk_feed', 'Smoke feed', 'https://example.com/smk.zip', 'CC0' FROM transit.cities WHERE code = 'smk';
+DO $$
+BEGIN
+  ASSERT (SELECT city_id >= 100 FROM transit.cities WHERE code = 'smk'), 'generated city id';
+  ASSERT (SELECT feed_source_id >= 100 FROM transit.feed_sources WHERE code = 'smk_feed'), 'generated source id';
+END $$;
+SELECT pg_temp.must_fail($q$INSERT INTO transit.cities (code, name, country_code, timezone, bounds)
+  VALUES ('smk', 'Again', 'LT', 'Europe/Vilnius', ST_Multi(ST_MakeEnvelope(25.0, 54.0, 25.1, 54.1, 4326)))$q$, 'duplicate city code');
+SELECT pg_temp.must_fail($q$INSERT INTO transit.cities (code, name, country_code, timezone, bounds)
+  VALUES ('bow', 'Bow tie', 'LT', 'Europe/Vilnius',
+          ST_Multi(ST_GeomFromText('POLYGON((25 54, 25.1 54.1, 25.1 54, 25 54.1, 25 54))', 4326)))$q$, 'self-intersecting boundary');
+
 INSERT INTO transit.feed_versions (feed_source_id, sha256, storage_key)
 VALUES (1, sha256('smoke'), 'raw/smoke.zip');
 SELECT feed_version_id AS fv FROM transit.feed_versions WHERE storage_key = 'raw/smoke.zip' \gset
@@ -152,6 +168,9 @@ SELECT pg_temp.must_fail(format($q$INSERT INTO accessibility.calculation_results
 UPDATE accessibility.calculations SET status = 'done' WHERE calculation_id = :'cid';
 SELECT pg_temp.must_fail(format($q$UPDATE accessibility.calculations SET status = 'failed', error_code = 'x' WHERE calculation_id = %L$q$, :'cid'), 'finished calculation changes status');
 SELECT pg_temp.must_fail($q$INSERT INTO accessibility.ratio_classes VALUES (9, 'dup', 'x', 1.50, 1.70, '#000000', 9)$q$, 'overlapping legend ranges');
+INSERT INTO accessibility.car_routing (city_code, osrm_url) VALUES ('smk', 'https://router.project-osrm.org');
+SELECT pg_temp.must_fail($q$INSERT INTO accessibility.car_routing (city_code, osrm_url) VALUES ('xyz', 'ftp://osrm')$q$, 'OSRM address without http(s)');
+SELECT pg_temp.must_fail($q$INSERT INTO accessibility.car_routing (city_code, osrm_url) VALUES ('Smk', 'https://osrm')$q$, 'car routing for a malformed city code');
 DO $$
 BEGIN
   ASSERT (SELECT count(*) FROM accessibility.feed_snapshots WHERE is_current) = 1;
