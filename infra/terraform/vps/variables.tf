@@ -67,3 +67,23 @@ variable "monitoring" {
   default     = false
 }
 
+variable "telegram_bot_token" {
+  description = "Token of the Telegram bot that sends the alerts (from @BotFather). Empty: alerts are only visible in Alertmanager. Used with monitoring = true."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "telegram_chat_id" {
+  description = "Chat the alerts go to: your user id, or a group id (negative). See specs/backend.md#monitoring."
+  type        = string
+  default     = ""
+}
+
+variable "deadman_url" {
+  description = "Ping address of an external check (e.g. https://hc-ping.com/<uuid> of healthchecks.io) that the always-firing Watchdog alert calls every minute; when the pings stop, the check reports that the monitoring is down."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+

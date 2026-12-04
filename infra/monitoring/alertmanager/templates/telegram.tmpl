@@ -1,0 +1,8 @@
+{{/* Telegram message of a group of alerts (HTML). One line per alert, its summary. */}}
+{{ define "dasiah.telegram" -}}
+{{ if eq .Status "firing" }}🔴 <b>{{ .CommonLabels.alertname }}</b>{{ else }}✅ <b>Resolved: {{ .CommonLabels.alertname }}</b>{{ end }}
+{{ range .Alerts -}}
+• {{ .Annotations.summary }}
+{{ end -}}
+<i>dasiah · {{ .Alerts | len }} alert(s)</i>
+{{- end }}

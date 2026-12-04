@@ -226,6 +226,8 @@ terraform output -raw demo_password            # password of the demo accounts
 | `osrm_default_url` | `https://router.project-osrm.org` | OSRM for every other city; see [Car routing](#car-routing-osrm) |
 | `geocoder_url` | `https://photon.komoot.io` | Photon-compatible address search; see [Geocoder](#geocoder) |
 | `monitoring` | `false` | `true` starts the optional monitoring (Compose profile `monitoring`: Prometheus, exporters, Grafana at `https://grafana.<domain>`, which needs an A record); `false` removes it and keeps its data; one `terraform apply` either way. `terraform output -raw grafana_password` gives the Grafana password |
+| `telegram_bot_token`, `telegram_chat_id` | empty | alerts of the monitoring to Telegram ([specs/backend.md#monitoring](backend.md#monitoring)) |
+| `deadman_url` | empty | ping address of healthchecks.io for the dead man's switch |
 
 - New commits on the same branch: `terraform apply -replace=terraform_data.deploy`. Data volumes
   stay across deployments.

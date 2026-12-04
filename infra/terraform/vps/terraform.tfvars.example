@@ -9,3 +9,7 @@ git_ref              = "main"
 # osrm_default_url  = ""                       # optional: no default car routing (default: public demo OSRM)
 # geocoder_url      = "https://photon.komoot.io" # optional: another Photon-compatible geocoder
 # monitoring        = true                     # optional: Prometheus (Grafana etc. with B.7-B.9)
+# telegram_bot_token = "<from @BotFather>"      # optional, with monitoring: alerts to Telegram
+# telegram_chat_id   = "<your chat id>"
+# deadman_url        = "https://hc-ping.com/<uuid>" # optional: dead man's switch (healthchecks.io)
+

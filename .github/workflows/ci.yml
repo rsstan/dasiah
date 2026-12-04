@@ -94,6 +94,14 @@ jobs:
           path: reports/mutation
           retention-days: 90
 
+  monitoring:
+    name: monitoring configuration (Prometheus, alert rules, Alertmanager, Loki, Alloy)
+    if: github.event_name != 'push'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/monitoring-check.sh
+
   contracts:
     name: contracts (lint, generated code up to date)
     if: github.event_name != 'push'

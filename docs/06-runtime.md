@@ -164,7 +164,10 @@ root's development tools; it is never deployed.
   Prometheus (15 days, at most 2 GB), node-exporter (the server), cAdvisor (the containers) and
   Grafana with the dashboards "Services" and "Server and containers" provisioned from
   `infra/monitoring/grafana` (B.7); Loki (7 days) and its collector Grafana Alloy with the
-  dashboard "Logs" (B.8); Alertmanager (B.9) follows.
+  dashboard "Logs" (B.8); Alertmanager with four alert rules to Telegram and the `Watchdog` to an
+  external check (B.9; `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `ALERT_DEADMAN_URL`,
+  all optional). `pnpm monitoring:check` validates every monitoring configuration and runs the
+  unit tests of the alert rules (CI job `monitoring`).
 - **Central logs (with the profile):** Alloy reads the stdout of every container of the Compose
   project through the Docker socket (read-only) and sends it to Loki
   (`infra/monitoring/alloy/config.alloy`). Labels: `service` (the Compose service) and `level`;

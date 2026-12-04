@@ -156,5 +156,34 @@ appears in every service it passed, in order; filters by service, level and text
 
 Grafana: https://grafana.dasiah.app (user `admin`, password from `terraform output -raw
 grafana_password`); locally http://127.0.0.1:3000. Sign-up and anonymous access are off.
-Next: alerts to Telegram (B.9).
+
+**Alerts** go to Telegram through **Alertmanager**
+([alerts.yml](../infra/monitoring/prometheus/alerts.yml), tested by
+[alerts.test.yml](../infra/monitoring/prometheus/alerts.test.yml) with `promtool`):
+
+| Alert | When | Waits |
+| --- | --- | --- |
+| ServiceDown | Prometheus cannot reach a service | 2 min |
+| HighErrorRate | more than 5 % of a service's answers are 5xx (with some traffic) | 5 min |
+| DiskAlmostFull | less than 10 % of the server disk free | 10 min |
+| LowMemory | less than 10 % of the server memory available | 5 min |
+
+Alerts are grouped by alert and service, repeated every 4 hours while they last, and a "Resolved"
+message follows when they end. The bot token and the chat come from the environment
+([start.sh](../infra/monitoring/alertmanager/start.sh) builds the configuration at start), never
+from the repository.
+
+**When the server or the monitoring itself is down** nothing inside it can report it, so two
+checks run outside, both set up by the owner:
+
+1. **Uptime monitor** (e.g. UptimeRobot, free): checks `https://dasiah.app/health` every few
+   minutes and messages Telegram by itself; a stopped server is noticed too.
+2. **Dead man's switch**: the always-firing `Watchdog` alert is sent every minute to a check of
+   healthchecks.io (`deadman_url`); when the pings stop (Prometheus, Alertmanager or the whole
+   server down), healthchecks.io reports it to Telegram.
+
+Settings on a VPS (`terraform.tfvars`, never in Git): `monitoring = true`, `telegram_bot_token`,
+`telegram_chat_id` (from `https://api.telegram.org/bot<token>/getUpdates` after writing to the
+bot, or from @userinfobot), `deadman_url`. Locally the same as `ALERT_*` in `.env`. All
+monitoring configuration is checked by `pnpm monitoring:check` (also in CI).
 

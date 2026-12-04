@@ -49,6 +49,10 @@ locals {
     "GRAFANA_SITE_ADDRESS=${local.grafana == "" ? "http://grafana.localhost" : local.grafana}",
     "GRAFANA_ROOT_URL=${local.grafana == "" ? "http://localhost:3000" : "https://${local.grafana}"}",
     "GRAFANA_COOKIE_SECURE=${local.grafana == "" ? "false" : "true"}",
+    # Alerts (B.9): Telegram, and the dead man's switch of the external check.
+    "ALERT_TELEGRAM_BOT_TOKEN=${var.telegram_bot_token}",
+    "ALERT_TELEGRAM_CHAT_ID=${var.telegram_chat_id}",
+    "ALERT_DEADMAN_URL=${var.deadman_url}",
     "",
   ])
 

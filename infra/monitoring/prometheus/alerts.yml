@@ -1,0 +1,52 @@
+# Alert rules (plan B.9). Each waits before firing (`for`), so a restart or a short spike does not
+# wake anyone; Alertmanager groups them, sends them to Telegram and says when they are resolved.
+groups:
+  - name: dasiah
+    rules:
+      - alert: ServiceDown
+        expr: up{job="services"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ $labels.service }} is unavailable: Prometheus has not reached it for 2 minutes.'
+
+      - alert: HighErrorRate
+        # More than 5 % of the answers of a service are 5xx, with enough traffic to mean something.
+        expr: >
+          (
+            sum by (service) (rate(http_request_duration_seconds_count{status=~"5..",route!~"/health/.*"}[5m]))
+            / sum by (service) (rate(http_request_duration_seconds_count{route!~"/health/.*"}[5m]))
+          ) > 0.05
+          and sum by (service) (rate(http_request_duration_seconds_count{route!~"/health/.*"}[5m])) > 0.02
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.service }} answers {{ $value | humanizePercentage }} of its requests with an error (5xx).'
+
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The server disk has {{ $value | humanizePercentage }} free space left.'
+
+      - alert: LowMemory
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'The server has {{ $value | humanizePercentage }} of its memory available.'
+
+      # Dead man's switch: always firing. Alertmanager sends it to an external check
+      # (healthchecks.io) every minute; when the pings stop, the check reports that the monitoring
+      # itself is down.
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          summary: The monitoring pipeline works (Prometheus evaluates rules, Alertmanager sends).

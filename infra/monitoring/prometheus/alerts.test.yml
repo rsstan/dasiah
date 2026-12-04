@@ -1,0 +1,75 @@
+# Unit tests of the alert rules: pnpm monitoring:check (promtool test rules).
+rule_files:
+  - alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  - name: a service that stops answering fires after 2 minutes, not before
+    interval: 1m
+    input_series:
+      - series: 'up{job="services", service="places"}'
+        values: '1 0 0 0 0'
+      - series: 'up{job="services", service="identity"}'
+        values: '1 1 1 1 1'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: ServiceDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ServiceDown
+        exp_alerts:
+          - exp_labels: { severity: critical, job: services, service: places }
+            exp_annotations:
+              summary: 'places is unavailable: Prometheus has not reached it for 2 minutes.'
+
+  - name: errors fire above 5 % with traffic, not on a quiet service
+    interval: 1m
+    input_series:
+      # accessibility: 1 request/s, 10 % of them 5xx
+      - series: 'http_request_duration_seconds_count{service="accessibility", route="/calculations", status="201"}'
+        values: '0+54x20'
+      - series: 'http_request_duration_seconds_count{service="accessibility", route="/calculations", status="503"}'
+        values: '0+6x20'
+      # places: one error in a few requests (too little traffic to mean something)
+      - series: 'http_request_duration_seconds_count{service="places", route="/geocode", status="500"}'
+        values: '0+0.5x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: HighErrorRate
+        exp_alerts:
+          - exp_labels: { severity: warning, service: accessibility }
+            exp_annotations:
+              summary: 'accessibility answers 10% of its requests with an error (5xx).'
+
+  - name: disk and memory
+    interval: 1m
+    input_series:
+      - series: 'node_filesystem_avail_bytes{mountpoint="/"}'
+        values: '5x20'
+      - series: 'node_filesystem_size_bytes{mountpoint="/"}'
+        values: '100x20'
+      - series: 'node_memory_MemAvailable_bytes'
+        values: '50x20'
+      - series: 'node_memory_MemTotal_bytes'
+        values: '100x20'
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: DiskAlmostFull
+        exp_alerts:
+          - exp_labels: { severity: warning, mountpoint: / }
+            exp_annotations:
+              summary: 'The server disk has 5% free space left.'
+      - eval_time: 15m
+        alertname: LowMemory
+        exp_alerts: []
+
+  - name: the watchdog always fires
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: Watchdog
+        exp_alerts:
+          - exp_labels: { severity: none }
+            exp_annotations:
+              summary: The monitoring pipeline works (Prometheus evaluates rules, Alertmanager sends).
