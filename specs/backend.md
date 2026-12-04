@@ -147,7 +147,14 @@ memory per container). **Shown** in Grafana, two dashboards provisioned from the
 - **Server and containers:** CPU, memory and swap, disk, load, network, CPU and memory per
   container.
 
+**Logs** of every container go to **Loki** (7 days), collected by Grafana Alloy from the Docker
+socket ([config.alloy](../infra/monitoring/alloy/config.alloy)). Every service logs JSON with
+`service`, `level`, `correlation_id` and `trace_id`; Loki keeps `service` and `level` as labels and
+the two ids as fields of each line. Dashboard **Logs**: paste a correlation id (the
+`X-Correlation-Id` header, or the "Reference" the web page shows with an error) and the request
+appears in every service it passed, in order; filters by service, level and text below.
+
 Grafana: https://grafana.dasiah.app (user `admin`, password from `terraform output -raw
 grafana_password`); locally http://127.0.0.1:3000. Sign-up and anonymous access are off.
-Next: central logs (B.8), alerts to Telegram (B.9).
+Next: alerts to Telegram (B.9).
 

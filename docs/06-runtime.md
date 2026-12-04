@@ -163,7 +163,15 @@ root's development tools; it is never deployed.
   containers by the label `heatmap.monitoring=true` and keeps their data volumes). Contents:
   Prometheus (15 days, at most 2 GB), node-exporter (the server), cAdvisor (the containers) and
   Grafana with the dashboards "Services" and "Server and containers" provisioned from
-  `infra/monitoring/grafana` (B.7); Loki and its collector (B.8), Alertmanager (B.9) follow.
+  `infra/monitoring/grafana` (B.7); Loki (7 days) and its collector Grafana Alloy with the
+  dashboard "Logs" (B.8); Alertmanager (B.9) follows.
+- **Central logs (with the profile):** Alloy reads the stdout of every container of the Compose
+  project through the Docker socket (read-only) and sends it to Loki
+  (`infra/monitoring/alloy/config.alloy`). Labels: `service` (the Compose service) and `level`;
+  `correlation_id` and `trace_id` are structured metadata of each line (searchable, not indexed).
+  In Grafana, dashboard "Logs": a correlation id shows that request in every service, in order;
+  Explore takes LogQL such as `{service="accessibility"} | correlation_id="<id>"`. The same
+  redaction applies as on stdout (no passwords, tokens, emails or addresses).
   Grafana: locally http://127.0.0.1:3000 (user `admin`, `GRAFANA_ADMIN_PASSWORD`); on a VPS
   `https://grafana.<domain>` through the web server (Terraform outputs `grafana_url`,
   `grafana_password`; an A record for `grafana.<domain>` is needed). Prometheus has no public

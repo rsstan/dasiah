@@ -1,4 +1,7 @@
 {
+  "templating": {
+    "list": []
+  },
   "uid": "dasiah-services",
   "title": "Services",
   "description": "The gateway and the four services: availability, traffic, errors, latency, memory, maps and caches.",

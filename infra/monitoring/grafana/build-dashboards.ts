@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 
 const OUT = resolve(import.meta.dirname, 'dashboards');
 const DS = { type: 'prometheus', uid: 'prometheus' };
+const LOKI = { type: 'loki', uid: 'loki' };
 
 type Query = readonly [expr: string, legend: string];
 
@@ -18,24 +19,42 @@ interface PanelSpec {
   readonly w?: number;
   readonly h?: number;
   readonly stat?: boolean;
+  /** A panel of log lines (Loki) instead of a chart. */
+  readonly logs?: boolean;
+  /** Loki instead of Prometheus. */
+  readonly loki?: boolean;
   readonly description?: string;
 }
 
 function panel(id: number, p: PanelSpec): Record<string, unknown> {
+  const source = p.loki === true || p.logs === true ? LOKI : DS;
   const base = {
     id,
-    type: p.stat === true ? 'stat' : 'timeseries',
+    type: p.logs === true ? 'logs' : p.stat === true ? 'stat' : 'timeseries',
     title: p.title,
     description: p.description ?? '',
-    datasource: DS,
+    datasource: source,
     gridPos: { x: p.x, y: p.y, w: p.w ?? 12, h: p.h ?? 8 },
     targets: p.queries.map(([expr, legendFormat], i) => ({
       refId: String.fromCharCode(65 + i),
-      datasource: DS,
+      datasource: source,
       expr,
       legendFormat,
     })),
   };
+  if (p.logs === true) {
+    return {
+      ...base,
+      options: {
+        showTime: true,
+        wrapLogMessage: true,
+        prettifyLogMessage: false,
+        enableLogDetails: true,
+        sortOrder: 'Ascending',
+        dedupStrategy: 'none',
+      },
+    };
+  }
   if (p.stat === true) {
     return {
       ...base,
@@ -65,8 +84,15 @@ function panel(id: number, p: PanelSpec): Record<string, unknown> {
   };
 }
 
-function dashboard(uid: string, title: string, description: string, specs: readonly PanelSpec[]) {
+function dashboard(
+  uid: string,
+  title: string,
+  description: string,
+  specs: readonly PanelSpec[],
+  variables: readonly Record<string, unknown>[] = [],
+) {
   return {
+    templating: { list: variables },
     uid,
     title,
     description,
@@ -253,9 +279,70 @@ const server = dashboard(
   ],
 );
 
+/** A variable whose values come from a Loki label. */
+const lokiLabel = (name: string, label: string) => ({
+  name,
+  label,
+  type: 'query',
+  datasource: LOKI,
+  query: { label, refId: 'LokiVariableQueryEditor-VariableQuery', type: 1 },
+  includeAll: true,
+  allValue: '.+',
+  multi: true,
+  current: { selected: true, text: ['All'], value: ['$__all'] },
+  refresh: 2,
+});
+
+const SELECTED = 'service=~"$service", level=~"$level"';
+const logs = dashboard(
+  'dasiah-logs',
+  'Logs',
+  'Logs of every container (Loki). Paste a correlation id (the X-Correlation-Id header, or "Reference" in an error message of the web page) to see one request in every service.',
+  [
+    {
+      title: 'Log lines per minute',
+      queries: [[`sum by (service, level) (count_over_time({${SELECTED}}[1m]))`, '{{service}} {{level}}']],
+      unit: 'none',
+      x: 0,
+      y: 0,
+      w: 24,
+      h: 6,
+      loki: true,
+    },
+    {
+      title: 'One request in every service (correlation id)',
+      queries: [['{service=~".+"} | correlation_id="$correlation_id"', '']],
+      unit: 'none',
+      x: 0,
+      y: 6,
+      w: 24,
+      h: 12,
+      logs: true,
+      description: 'Empty until a correlation id is entered above.',
+    },
+    {
+      title: 'Logs (service, level, text)',
+      queries: [[`{${SELECTED}} |~ "(?i)$search"`, '']],
+      unit: 'none',
+      x: 0,
+      y: 18,
+      w: 24,
+      h: 14,
+      logs: true,
+    },
+  ],
+  [
+    { name: 'correlation_id', label: 'Correlation id', type: 'textbox', query: '', current: { text: '', value: '' } },
+    lokiLabel('service', 'service'),
+    lokiLabel('level', 'level'),
+    { name: 'search', label: 'Text', type: 'textbox', query: '', current: { text: '', value: '' } },
+  ],
+);
+
 for (const [name, board] of [
   ['services', services],
   ['server', server],
+  ['logs', logs],
 ] as const) {
   writeFileSync(resolve(OUT, `${name}.json`), `${JSON.stringify(board, null, 2)}\n`);
   console.log(`wrote infra/monitoring/grafana/dashboards/${name}.json`);

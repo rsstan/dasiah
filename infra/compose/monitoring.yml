@@ -2,8 +2,8 @@
 # which is off unless asked for (`pnpm monitoring:up` locally, Terraform `monitoring = true` on a
 # VPS). The application runs the same without it: the services keep /metrics and log to stdout.
 # Metrics (B.7): Prometheus, node-exporter (the server), cAdvisor (the containers) and Grafana
-# with dashboards from infra/monitoring/grafana. Loki with its collector (B.8) and Alertmanager
-# (B.9) follow.
+# with dashboards from infra/monitoring/grafana; logs (B.8): Loki and its collector Grafana Alloy.
+# Alertmanager (B.9) follows.
 #
 # Every container carries the label heatmap.monitoring=true, so switching the profile off on a
 # VPS removes exactly these containers (their data volumes stay).
@@ -96,6 +96,7 @@ services:
       - '127.0.0.1:${GRAFANA_PORT:-3000}:3000'
     depends_on:
       - prometheus
+      - loki
     mem_limit: 256m
     healthcheck:
       test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:3000/api/health']
@@ -105,6 +106,37 @@ services:
       # The first start sets up Grafana's own database, which takes a minute or two.
       start_period: 120s
 
+  # Logs of every container, 7 days (infra/monitoring/loki/loki.yml).
+  loki:
+    <<: *monitoring
+    image: grafana/loki:3.7.10
+    command: ['-config.file=/etc/loki/loki.yml']
+    volumes:
+      - ../monitoring/loki/loki.yml:/etc/loki/loki.yml:ro
+      - loki-data:/loki
+    mem_limit: 512m
+    # No health check: the image has no shell and no HTTP client. Alloy retries until Loki takes
+    # the lines, and Grafana shows the data source as unavailable meanwhile.
+
+  # Collects the stdout of the containers of this Compose project and sends it to Loki.
+  alloy:
+    <<: *monitoring
+    image: grafana/alloy:v1.22.0
+    command:
+      ['run', '--server.http.listen-addr=0.0.0.0:12345', '--storage.path=/var/lib/alloy', '/etc/alloy/config.alloy']
+    environment:
+      COMPOSE_PROJECT: ${COMPOSE_PROJECT_NAME:-heatmap}
+    volumes:
+      - ../monitoring/alloy/config.alloy:/etc/alloy/config.alloy:ro
+      # Read-only: Alloy lists containers and reads their logs, it starts or changes nothing.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - alloy-data:/var/lib/alloy
+    depends_on:
+      - loki
+    mem_limit: 256m
+
 volumes:
   prometheus-data:
   grafana-data:
+  loki-data:
+  alloy-data:

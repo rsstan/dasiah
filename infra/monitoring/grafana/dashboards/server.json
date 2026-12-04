@@ -1,4 +1,7 @@
 {
+  "templating": {
+    "list": []
+  },
   "uid": "dasiah-server",
   "title": "Server and containers",
   "description": "The VPS (node-exporter) and every container on it (cAdvisor).",
