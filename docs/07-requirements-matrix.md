@@ -148,3 +148,20 @@ Plan: `docs/plan.md`, phase I (I.2). Details and the criterion-by-criterion list
 | Documentation: run, images, ENV, diagram, resources | `specs/containerization.md` | Document | ready |
 | Maximum: health checks, limits, graceful shutdown, restarts, JSON logs, override files, network isolation, Prometheus, central logs, debug mode, container metrics | `docker-compose.yml`, `vps.yml`, `e2e.yml`, `monitoring.yml`, `debug.yml` | cold start 50 s, stop 0.2 s exit 0, debugger attached (`docs/evidence/containers.md`) | ready |
 
+## Cloud
+
+Plan: `docs/plan.md`, phase I (I.3). Details and the criterion-by-criterion list: `specs/cloud.md`; results: `docs/evidence/cloud.md`.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| Deployed in a cloud, public URL | Hetzner Cloud server `cx43` (nbg1), https://dasiah.app | the site | ready |
+| Managed cloud services (one, maximum two) | Hetzner Object Storage (S3: GTFS archives, artifacts, backups), Hetzner Cloud Firewall; GitHub Container Registry | `storage.itest.ts`, probe against the real bucket, `terraform plan` | ready; on the server with the next `terraform apply` |
+| Secrets stored securely, none in the repository | Terraform sensitive variables and state on the owner's machine, root-only env file on the server, GitHub Secrets | `specs/cloud.md#secrets` | ready |
+| Documentation: setup, reproduction, architecture, resources | `specs/cloud.md` | Document | ready |
+| Network: firewall, ports | Cloud Firewall + ufw (22, 80, 443), only `web` publishes ports, internal `data` network | `specs/cloud.md#network-and-access` | ready; firewall with the next apply |
+| Reliability, fault tolerance | restart policies, health-gated deployments with rollback, nightly backups with a tested restore | `docs/evidence/cloud.md#fault-tolerance` | ready |
+| Monitoring and logging | Hetzner Console graphs; Prometheus, Grafana, Loki, Alertmanager | `specs/cloud.md#monitoring-and-logging` | ready |
+| Infrastructure as Code, reproducibility | Terraform `infra/terraform/vps` (+ `hcloud.tf`) | `terraform validate`, `terraform plan` | ready |
+| Security, least privilege, costs | `specs/cloud.md#security-and-least-privilege`, `#costs` | Document; prices from the Hetzner API | ready |
+| Evidence (screenshots) | `docs/evidence/cloud/` | taken by the owner | open |
+

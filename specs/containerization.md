@@ -360,7 +360,12 @@ the application stack uses **about 950 MB** (services 85-170 MB each, PostgreSQL
 | --- | --- | --- |
 | Application only (stand-ins, local) | 2 vCPU, 4 GB RAM, 10 GB disk | 4 vCPU, 8 GB |
 | Production with own OSRM for Warsaw (+ about 400 MB; building the data once needs several GB) | 4 vCPU, 8 GB RAM, 40 GB disk | |
-| Production with monitoring (+ up to about 2 GB) | 4 vCPU, 8 GB RAM | 8 vCPU, 16 GB (dasiah.app) |
+| Production with monitoring (+ up to about 2 GB) | 4 vCPU, 8 GB RAM | 8 vCPU, 16 GB |
+
+**Production server:**
+- Hetzner `cx43`: 8 shared vCPU, 16 GB RAM, 160 GB disk, `ubuntu-16gb-nbg1-1` in Nuremberg;
+- holds the application, own OSRM for Warsaw and the monitoring with room for peaks
+  ([cloud.md#costs](cloud.md#costs)).
 
 Times ([evidence](../docs/evidence/containers.md#start-and-stop)):
 

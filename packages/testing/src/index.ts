@@ -21,6 +21,8 @@ const ROOT = resolve(import.meta.dirname, '../../..');
 export const POSTGIS_IMAGE = 'postgis/postgis:16-3.7';
 export const RABBITMQ_IMAGE = 'rabbitmq:4.3.7-management-alpine';
 export const REDIS_IMAGE = 'redis:8.8.4-alpine';
+/** An S3 API for tests of the object storage driver (MinIO no longer publishes images). */
+export const S3_IMAGE = 'adobe/s3mock:5.2.3';
 
 /**
  * Containers keep their data in memory and PostgreSQL does not wait for the disk: nothing has to
@@ -209,6 +211,30 @@ export async function startRedis(): Promise<TestRedis> {
   return {
     container,
     url: `redis://${container.getHost()}:${container.getMappedPort(6379)}`,
+    stop: async () => {
+      await container.stop();
+    },
+  };
+}
+
+export interface TestS3 {
+  readonly container: StartedTestContainer;
+  /** http://host:port; address objects path-style (http://host:port/<bucket>/<key>). */
+  readonly endpoint: string;
+  stop(): Promise<void>;
+}
+
+/** An S3-compatible server with the given buckets already created; any credentials are accepted. */
+export async function startS3(buckets: readonly string[]): Promise<TestS3> {
+  const container = await new GenericContainer(S3_IMAGE)
+    .withEnvironment({ COM_ADOBE_TESTING_S3MOCK_STORE_INITIAL_BUCKETS: buckets.join(',') })
+    .withExposedPorts(9090)
+    .withWaitStrategy(Wait.forHttp('/', 9090).forStatusCode(200))
+    .withStartupTimeout(180_000)
+    .start();
+  return {
+    container,
+    endpoint: `http://${container.getHost()}:${container.getMappedPort(9090)}`,
     stop: async () => {
       await container.stop();
     },

@@ -278,7 +278,15 @@ services:
       SERVICE_NAME: transit-data
       PORT: '3002'
       DATABASE_URL: postgres://svc_transit:${DB_PASSWORD_SVC_TRANSIT}@postgres:5432/${POSTGRES_DB:-heatmap}
+      # Archives and artifacts: the volume below (fs) or a bucket (s3, Hetzner Object Storage on
+      # the VPS: Terraform writes these into the env file).
+      STORAGE_DRIVER: ${STORAGE_DRIVER:-fs}
       STORAGE_PATH: /data/storage
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_REGION: ${S3_REGION:-}
+      S3_BUCKET: ${S3_BUCKET:-}
+      S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
+      S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       TRUST_PROXY: 'true'
     volumes:
       - transitstorage:/data/storage

@@ -7,6 +7,7 @@ import { drizzle, type NodePgQueryResultHKT } from 'drizzle-orm/node-postgres';
 import type { PgDatabase } from 'drizzle-orm/pg-core';
 import pg from 'pg';
 import { currentCorrelationId } from './context.ts';
+import type { Logger } from './logger.ts';
 import { injectTraceHeaders } from './tracing.ts';
 
 // Dates stay 'YYYY-MM-DD' strings (no time-zone shift through JS Date); bigint counts become numbers.
@@ -26,6 +27,8 @@ export interface PoolOptions {
   readonly statementTimeoutMs?: number;
   /** How long a request waits for a free connection. */
   readonly connectTimeoutMs?: number;
+  /** Told about connections the server closed while idle (a database restart). */
+  readonly logger?: Pick<Logger, 'warn'>;
 }
 
 export function createPool({
@@ -34,6 +37,7 @@ export function createPool({
   max = 10,
   statementTimeoutMs = 5_000,
   connectTimeoutMs = 5_000,
+  logger,
 }: PoolOptions): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
@@ -47,6 +51,11 @@ export function createPool({
   // the server in the middle of a transaction would be an unhandled 'error' event and end the
   // process. The next query on that client fails with the error, so nothing is lost here.
   pool.on('connect', (client) => client.on('error', () => undefined));
+  // An idle connection closed by the server (PostgreSQL restarting or stopping: "terminating
+  // connection due to administrator command") is reported on the pool. Without a listener that
+  // 'error' event ends the process; the pool has already dropped the connection, the next query
+  // opens a new one, and readiness reports the database as unavailable meanwhile.
+  pool.on('error', (error) => logger?.warn({ err: error }, 'idle database connection closed by the server'));
   return pool;
 }
 

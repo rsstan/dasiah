@@ -135,3 +135,31 @@ describe('pool and transactions', () => {
     expect(rows[0]).toEqual({ d: '2026-12-02', n: 3 });
   });
 });
+
+describe('a database restart', () => {
+  it('does not end the process when the server closes idle connections, and the pool recovers', async () => {
+    const warnings: unknown[] = [];
+    const url = new URL(container.getConnectionUri());
+    url.username = 'svc_sample';
+    url.password = 'pw';
+    const pool = createPool({
+      connectionString: url.toString(),
+      applicationName: 'db-itest-restart',
+      max: 2,
+      logger: { warn: (...args: unknown[]) => warnings.push(args) },
+    });
+    pools.push(pool);
+    await Promise.all([pool.query('SELECT 1'), pool.query('SELECT 1')]); // two idle connections
+    const admin = poolAs(container.getUsername(), container.getPassword());
+    // What PostgreSQL does to every connection when it shuts down.
+    await admin.query(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = 'db-itest-restart'`,
+    );
+    for (let i = 0; i < 50 && warnings.length < 2; i++) {
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(warnings.length).toBeGreaterThanOrEqual(1);
+    const { rows } = await pool.query<{ ok: number }>('SELECT 1 AS ok');
+    expect(rows[0]?.ok).toBe(1);
+  });
+});

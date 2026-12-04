@@ -34,6 +34,7 @@ export async function createIdentityService(config: Config, logger: Logger): Pro
   });
 
   const pool = createPool({
+    logger,
     connectionString: config.DATABASE_URL,
     applicationName: config.SERVICE_NAME,
     max: config.DB_POOL_MAX,

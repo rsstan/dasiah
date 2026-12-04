@@ -98,3 +98,44 @@ variable "deploy_public_key" {
   }
 }
 
+
+# ------------------------------------------------------------------ Hetzner Cloud (plan I.3)
+
+variable "hcloud_token" {
+  description = "Hetzner Cloud API token (project -> Security -> API tokens, read & write). Used for the Cloud Firewall of the server. Empty: no cloud resources are managed."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "hcloud_server_name" {
+  description = "Name of the existing server in the Hetzner Cloud project (the one at `host`), to attach the firewall to."
+  type        = string
+  default     = ""
+}
+
+variable "object_storage_bucket" {
+  description = "Hetzner Object Storage bucket for GTFS archives, timetable artifacts and database backups. Empty: everything stays on the server's disk."
+  type        = string
+  default     = ""
+}
+
+variable "object_storage_location" {
+  description = "Location of the bucket (fsn1, nbg1, hel1); the endpoint is https://<location>.your-objectstorage.com."
+  type        = string
+  default     = "nbg1"
+}
+
+variable "object_storage_access_key" {
+  description = "S3 access key of the bucket's project (Object Storage -> S3 credentials)."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
+variable "object_storage_secret_key" {
+  description = "S3 secret key belonging to object_storage_access_key."
+  type        = string
+  default     = ""
+  sensitive   = true
+}

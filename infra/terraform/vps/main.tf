@@ -10,6 +10,7 @@ locals {
   db_roles = ["postgres", "app_admin", "svc_identity", "svc_transit", "svc_accessibility", "svc_places", "reporting"]
   site     = var.domain == "" ? ":80" : var.domain
   origin   = var.domain == "" ? "http://${var.host}" : "https://${var.domain}"
+  bucket   = var.object_storage_bucket != "" && var.object_storage_access_key != ""
   # Grafana on its own name, only with a domain (it needs a certificate and an A record).
   grafana = var.monitoring && var.domain != "" ? "grafana.${var.domain}" : ""
 
@@ -53,6 +54,13 @@ locals {
     "ALERT_TELEGRAM_BOT_TOKEN=${var.telegram_bot_token}",
     "ALERT_TELEGRAM_CHAT_ID=${var.telegram_chat_id}",
     "ALERT_DEADMAN_URL=${var.deadman_url}",
+    # Object storage (plan I.3): archives and artifacts of transit-data, nightly backups.
+    "STORAGE_DRIVER=${local.bucket ? "s3" : "fs"}",
+    "S3_ENDPOINT=${local.bucket ? "https://${var.object_storage_location}.your-objectstorage.com" : ""}",
+    "S3_REGION=${var.object_storage_location}",
+    "S3_BUCKET=${var.object_storage_bucket}",
+    "S3_ACCESS_KEY_ID=${var.object_storage_access_key}",
+    "S3_SECRET_ACCESS_KEY=${var.object_storage_secret_key}",
     # Profiles for deployments by CI (infra/deploy/deploy.sh reads them from this file).
     "COMPOSE_PROFILES=full${var.monitoring ? ",monitoring" : ""}",
     "",
@@ -136,6 +144,10 @@ resource "terraform_data" "deploy" {
       # Own OSRM for the requested cities: data prepared once (download + extract), then the
       # service started by name (profile osrm is not active, naming a service starts it anyway).
       "for city in ${join(" ", var.osrm_cities)}; do [ -f infra/osrm/data/$city/.ready ] || sudo infra/osrm/build.sh $city; sudo ${local.compose} up -d osrm-$city; done",
+      # Object storage on: what transit-data kept on the volume so far is copied to the bucket once
+      # (sync copies only what is missing); the nightly backup to the bucket runs from cron.
+      "${local.bucket ? "sudo infra/backup/storage-to-bucket.sh" : "true"}",
+      "${local.bucket ? "echo '30 2 * * * root ${var.app_dir}/src/infra/backup/backup.sh >> /var/log/dasiah-backup.log 2>&1' | sudo tee /etc/cron.d/dasiah-backup > /dev/null" : "sudo rm -f /etc/cron.d/dasiah-backup"}",
       # Monitoring switched off: its containers go (their data volumes stay); switched on, the
       # profile above starts them with the rest.
       "${var.monitoring ? "true" : "sudo infra/compose/monitoring-off.sh heatmap"}",

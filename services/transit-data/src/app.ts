@@ -17,7 +17,7 @@ import type { Config } from './config.ts';
 import type { AppContext } from './context.ts';
 import { registerRoutes } from './http/routes.ts';
 import { Importer } from './import/importer.ts';
-import { FsStorage } from './storage.ts';
+import { createStorage } from './storage-factory.ts';
 import { ArtifactStore } from './timetable/artifacts.ts';
 import { BoundarySearch } from './boundaries/nominatim.ts';
 
@@ -33,6 +33,7 @@ export interface Service {
 
 export async function createService(config: Config, logger: Logger): Promise<Service> {
   const pool = createPool({
+    logger,
     connectionString: config.DATABASE_URL,
     applicationName: config.SERVICE_NAME,
     max: config.DB_POOL_MAX,
@@ -57,13 +58,14 @@ export async function createService(config: Config, logger: Logger): Promise<Ser
     pool,
     db: createDatabase(pool),
     outbox,
-    storage: new FsStorage(config.STORAGE_PATH),
+    storage: createStorage(config, logger),
     cache: Cache.create({ url: config.REDIS_URL, prefix: SERVICE, logger }),
     boundaries: new BoundarySearch(config.BOUNDARY_SEARCH_URL, logger, config.BOUNDARY_SEARCH_TIMEOUT_MS),
   };
   // Imports have connections of their own, without the time limits of a request: a city-size feed
   // takes many minutes and must neither be cut off nor take connections from the API.
   const importPool = createPool({
+    logger,
     connectionString: config.DATABASE_URL,
     applicationName: `${config.SERVICE_NAME}-import`,
     max: 4,

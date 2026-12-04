@@ -21,6 +21,8 @@ timetables and OpenStreetMap.
   deployment with rollback; where each criterion of the task is met.
 - `specs/containerization.md` — images, containers, networks, volumes, variables, health checks,
   limits, security, measurements; where each criterion of the task is met.
+- `specs/cloud.md` — Hetzner Cloud: architecture, resources, managed services, how to reproduce,
+  secrets, network, reliability, security, costs; where each criterion of the task is met.
 - `docs/` — product scope, architecture, database design, contracts, algorithms, runtime, plan.
 - `db/` — bootstrap (roles and schemas), reference and test data, SQL smoke test.
 - `services/*/migrations/` — schema of each service.

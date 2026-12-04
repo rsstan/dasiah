@@ -13,9 +13,23 @@ export const configSchema = baseConfigSchema
   .extend(messagingConfigSchema.shape)
   .extend(cacheConfigSchema.shape)
   .extend({
-    /** Raw archives and timetable artifacts. `s3` comes with the cloud deployment. */
-    STORAGE_DRIVER: z.enum(['fs']).default('fs'),
+    /** Raw archives and timetable artifacts: a directory (`fs`) or a bucket (`s3`, src/storage.ts). */
+    STORAGE_DRIVER: z.enum(['fs', 's3']).default('fs'),
     STORAGE_PATH: z.string().default('./data/storage'),
+    /** S3-compatible object storage (STORAGE_DRIVER=s3), e.g. https://nbg1.your-objectstorage.com */
+    S3_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url({ protocol: /^https?$/ }).optional()),
+    S3_REGION: z.string().default('nbg1'),
+    S3_BUCKET: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z
+        .string()
+        .regex(/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/)
+        .optional(),
+    ),
+    S3_ACCESS_KEY_ID: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+    S3_SECRET_ACCESS_KEY: z.preprocess((v) => (v === '' ? undefined : v), z.string().optional()),
+    /** https://host/bucket/key addressing (local test servers); Hetzner works either way. */
+    S3_FORCE_PATH_STYLE: z.stringbool().default(false),
     DOWNLOAD_TIMEOUT_MS: z.coerce.number().int().min(1_000).default(300_000),
     /** Largest archive that is accepted; 0 = no limit. */
     MAX_DOWNLOAD_BYTES: z.coerce.number().int().min(0).default(0),
@@ -32,6 +46,16 @@ export const configSchema = baseConfigSchema
     /** Largest grid of a new city: a city, not a region (about 5 300 cells for Warsaw at resolution 9). */
     MAX_GRID_CELLS: z.coerce.number().int().min(1).default(30_000),
     TRUST_PROXY: z.stringbool().default(true),
+  })
+  .superRefine((c, ctx) => {
+    if (c.STORAGE_DRIVER !== 's3') {
+      return;
+    }
+    for (const name of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) {
+      if (c[name] === undefined) {
+        ctx.addIssue({ code: 'custom', path: [name], message: 'missing (required with STORAGE_DRIVER=s3)' });
+      }
+    }
   });
 
 export type Config = z.infer<typeof configSchema>;
