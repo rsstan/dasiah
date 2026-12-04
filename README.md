@@ -19,6 +19,8 @@ timetables and OpenStreetMap.
 - `specs/testing.md` — automated tests: strategy, how to run, coverage, quality gates, defects found.
 - `specs/cicd.md` — the CI/CD pipeline: diagram, stages, artifacts, environments, security,
   deployment with rollback; where each criterion of the task is met.
+- `specs/containerization.md` — images, containers, networks, volumes, variables, health checks,
+  limits, security, measurements; where each criterion of the task is met.
 - `docs/` — product scope, architecture, database design, contracts, algorithms, runtime, plan.
 - `db/` — bootstrap (roles and schemas), reference and test data, SQL smoke test.
 - `services/*/migrations/` — schema of each service.

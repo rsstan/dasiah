@@ -11,11 +11,11 @@
   "dependencies": {
     "@heatmap/common": "workspace:*",
     "@heatmap/contracts": "workspace:*",
-    "drizzle-orm": "0.45.4"
+    "drizzle-orm": "0.45.4",
+    "fastify": "5.12.8"
   },
   "devDependencies": {
     "@heatmap/testing": "workspace:*",
-    "amqplib": "2.3.1",
-    "fastify": "5.12.8"
+    "amqplib": "2.3.1"
   }
 }

@@ -12,11 +12,16 @@ x-monitoring: &monitoring
   labels:
     heatmap.monitoring: 'true'
   restart: unless-stopped
+  # Their own network; only Prometheus (scraping) and Grafana (behind the web server) join others.
+  networks: [monitoring]
+  cpus: 0.5
 
 services:
   prometheus:
     <<: *monitoring
     image: prom/prometheus:v3.16.0
+    # Scrapes /metrics of the services on the network `app`.
+    networks: [monitoring, app]
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -52,6 +57,8 @@ services:
   cadvisor:
     <<: *monitoring
     image: ghcr.io/google/cadvisor:v0.61.1
+    # privileged: it reads the cgroups, devices and the Docker data of the host to measure each
+    # container; read-only mounts, in the optional profile only, on the internal network only.
     command:
       - --docker_only=true
       - --housekeeping_interval=30s
@@ -73,6 +80,8 @@ services:
   grafana:
     <<: *monitoring
     image: grafana/grafana:13.2.6
+    # Reached by the web server (Caddy) on `edge` at grafana.<domain>.
+    networks: [monitoring, edge]
     entrypoint:
       - sh
       - -c
@@ -165,3 +174,8 @@ volumes:
   grafana-data:
   loki-data:
   alloy-data:
+
+networks:
+  monitoring:
+  app:
+  edge:

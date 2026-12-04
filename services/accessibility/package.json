@@ -13,13 +13,13 @@
     "@heatmap/contracts": "workspace:*",
     "cockatiel": "4.0.0",
     "drizzle-orm": "0.45.4",
+    "fastify": "5.12.8",
     "h3-js": "4.5.0",
     "prom-client": "15.1.3",
     "undici": "8.12.4"
   },
   "devDependencies": {
     "@heatmap/testing": "workspace:*",
-    "amqplib": "2.3.1",
-    "fastify": "5.12.8"
+    "amqplib": "2.3.1"
   }
 }

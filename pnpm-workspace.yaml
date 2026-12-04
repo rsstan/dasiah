@@ -3,6 +3,8 @@ packages:
   - services/*
   - packages/*
   - tests/*
+  # Database tooling run by db-init (its own package keeps the tools image small).
+  - db
 
 # Dependency build scripts are denied unless listed here, and every package that has one must
 # be listed (pnpm fails a CI install otherwise). None of these are needed:

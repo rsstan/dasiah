@@ -135,3 +135,16 @@ Plan: `docs/plan.md`, phase I (I.1). Details and the criterion-by-criterion list
 | Secrets in secure storage, static security analysis | GitHub Secrets; `pnpm audit` | `specs/cicd.md#security` | ready |
 | Maximum: advanced CD, containerization, observability, quality gates, IaC | rollback and migrations in CD; multi-stage images and Compose; Prometheus/Grafana/Loki, commit tags, Telegram notification; coverage and mutation thresholds, protected `main`; Terraform | `specs/cicd.md#advanced-directions` | ready |
 
+## Containerization
+
+Plan: `docs/plan.md`, phase I (I.2). Details and the criterion-by-criterion list: `specs/containerization.md`; measurements: `docs/evidence/containers.md`.
+
+| Requirement | Where | Evidence | Status |
+| --- | --- | --- | --- |
+| Dockerfile per service, layer order, `.dockerignore`, ENV, volumes, `EXPOSE` | `infra/docker/*.Dockerfile`, `.dockerignore`, `infra/compose/docker-compose.yml` | `specs/containerization.md#images` | ready |
+| Size, caches removed, multi-stage | services 353-375 MB, web 103 MB, tools 452 MB (was 1.75 GB) | `docs/evidence/containers.md#image-sizes` | ready |
+| No secrets in images, non-root, versioned images | env at run time; `USER node` / `USER caddy`; pinned tags, `:<commit>` | `docs/evidence/containers.md#users-of-the-processes` | ready |
+| Compose: one command, `depends_on`, isolated networks, volumes, `.env`/`.env.example` | `docker-compose.yml` (networks edge, app, data, monitoring) | 16 end-to-end tests pass on it | ready |
+| Documentation: run, images, ENV, diagram, resources | `specs/containerization.md` | Document | ready |
+| Maximum: health checks, limits, graceful shutdown, restarts, JSON logs, override files, network isolation, Prometheus, central logs, debug mode, container metrics | `docker-compose.yml`, `vps.yml`, `e2e.yml`, `monitoring.yml`, `debug.yml` | cold start 50 s, stop 0.2 s exit 0, debugger attached (`docs/evidence/containers.md`) | ready |
+

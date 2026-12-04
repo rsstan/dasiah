@@ -207,13 +207,23 @@ jobs:
     strategy:
       matrix:
         include:
-          - { name: tools, dockerfile: infra/docker/tools.Dockerfile, service: '' }
-          - { name: identity, dockerfile: infra/docker/service.Dockerfile, service: services/identity }
-          - { name: transit-data, dockerfile: infra/docker/service.Dockerfile, service: services/transit-data }
-          - { name: accessibility, dockerfile: infra/docker/service.Dockerfile, service: services/accessibility }
-          - { name: places, dockerfile: infra/docker/service.Dockerfile, service: services/places }
-          - { name: gateway, dockerfile: infra/docker/service.Dockerfile, service: apps/gateway }
-          - { name: web, dockerfile: infra/docker/web.Dockerfile, service: '' }
+          - { name: tools, dockerfile: infra/docker/tools.Dockerfile, service: '', port: '' }
+          - { name: identity, dockerfile: infra/docker/service.Dockerfile, service: services/identity, port: '3001' }
+          - {
+              name: transit-data,
+              dockerfile: infra/docker/service.Dockerfile,
+              service: services/transit-data,
+              port: '3002',
+            }
+          - {
+              name: accessibility,
+              dockerfile: infra/docker/service.Dockerfile,
+              service: services/accessibility,
+              port: '3003',
+            }
+          - { name: places, dockerfile: infra/docker/service.Dockerfile, service: services/places, port: '3004' }
+          - { name: gateway, dockerfile: infra/docker/service.Dockerfile, service: apps/gateway, port: '8080' }
+          - { name: web, dockerfile: infra/docker/web.Dockerfile, service: '', port: '' }
     steps:
       - uses: actions/checkout@v7
       - name: Registry path (lower case)
@@ -229,7 +239,9 @@ jobs:
         with:
           context: .
           file: ${{ matrix.dockerfile }}
-          build-args: ${{ matrix.service != '' && format('SERVICE={0}', matrix.service) || '' }}
+          build-args: |
+            ${{ matrix.service != '' && format('SERVICE={0}', matrix.service) || '' }}
+            ${{ matrix.port != '' && format('PORT={0}', matrix.port) || '' }}
           push: true
           tags: |
             ${{ env.REGISTRY }}/${{ matrix.name }}:${{ github.sha }}

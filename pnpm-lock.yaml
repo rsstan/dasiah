@@ -347,6 +347,21 @@ importers:
         specifier: 8.3.8
         version: 8.3.8(@types/node@24.19.2)(jiti@2.7.0)(yaml@2.9.1)
 
+  db:
+    dependencies:
+      '@heatmap/identity':
+        specifier: workspace:*
+        version: link:../services/identity
+      h3-js:
+        specifier: 4.5.0
+        version: 4.5.0
+      node-pg-migrate:
+        specifier: 9.0.0
+        version: 9.0.0(@types/pg@8.23.1)(pg@8.23.1)
+      pg:
+        specifier: 8.23.1
+        version: 8.23.1
+
   packages/common:
     dependencies:
       '@heatmap/contracts':
@@ -470,6 +485,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
+      fastify:
+        specifier: 5.12.8
+        version: 5.12.8
       h3-js:
         specifier: 4.5.0
         version: 4.5.0
@@ -486,9 +504,6 @@ importers:
       amqplib:
         specifier: 2.3.1
         version: 2.3.1
-      fastify:
-        specifier: 5.12.8
-        version: 5.12.8
 
   services/identity:
     dependencies:
@@ -523,6 +538,9 @@ importers:
       drizzle-orm:
         specifier: 0.45.4
         version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1)
+      fastify:
+        specifier: 5.12.8
+        version: 5.12.8
     devDependencies:
       '@heatmap/testing':
         specifier: workspace:*
@@ -530,9 +548,6 @@ importers:
       amqplib:
         specifier: 2.3.1
         version: 2.3.1
-      fastify:
-        specifier: 5.12.8
-        version: 5.12.8
 
   services/transit-data:
     dependencies:

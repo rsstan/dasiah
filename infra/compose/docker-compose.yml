@@ -7,6 +7,13 @@
 #   pnpm infra:up      (= docker compose --env-file .env -f infra/compose/docker-compose.yml --profile infra up -d --wait)
 #   pnpm full:up       (profile full, images built from the repository; web on WEB_PORT, default 8000)
 #   pnpm e2e:up        (profile full as project heatmap-e2e with generated secrets, see scripts/e2e.sh)
+# Overrides: e2e.yml (test stack), vps.yml (production), monitoring.yml (optional monitoring).
+#
+# Networks: every container joins only the networks it needs (specs/containerization.md):
+#   edge        the way in: web (Caddy) -> gateway
+#   app         HTTP between gateway and services, traces to Jaeger, OSRM and the stand-ins
+#   data        PostgreSQL, RabbitMQ, Redis and their clients; no internet on a VPS (vps.yml)
+#   monitoring  Prometheus, Grafana, Loki, ... (monitoring.yml)
 name: heatmap
 
 # Images of the application: built here as heatmap/<name>:local (no IMAGE_* set), or, on a server
@@ -18,6 +25,10 @@ name: heatmap
 x-node-service: &node-service
   profiles: [full]
   restart: unless-stopped
+  # Measured at rest: 90-120 MB each; the limit leaves room for peaks. Heavier ones override it.
+  mem_limit: 512m
+  cpus: 1.0
+  networks: [app, data]
   depends_on: &service-deps
     db-init:
       condition: service_completed_successfully
@@ -39,6 +50,11 @@ services:
   postgres:
     profiles: [infra, full]
     image: postgis/postgis:16-3.7
+    restart: unless-stopped
+    # An import of a city-size feed sorts and indexes millions of rows (work_mem 128 MB per step).
+    mem_limit: 4g
+    cpus: 2.0
+    networks: [data]
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-heatmap}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -63,6 +79,10 @@ services:
     profiles: [infra, full]
     image: rabbitmq:4.3.7-management-alpine
     hostname: rabbitmq
+    restart: unless-stopped
+    mem_limit: 512m
+    cpus: 1.0
+    networks: [data]
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-heatmap}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?set RABBITMQ_PASSWORD in .env}
@@ -86,6 +106,10 @@ services:
     profiles: [infra, full]
     image: redis:8.8.4-alpine
     command: ['redis-server', '--save', '', '--appendonly', 'no']
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    networks: [data]
     ports:
       - '${REDIS_PORT:-6379}:6379'
     healthcheck:
@@ -97,6 +121,11 @@ services:
   jaeger:
     profiles: [infra, full]
     image: jaegertracing/jaeger:2.22.0
+    restart: unless-stopped
+    # Traces are kept in memory: at the limit Jaeger restarts empty instead of growing.
+    mem_limit: 1g
+    cpus: 0.5
+    networks: [app]
     ports:
       - '${JAEGER_UI_PORT:-16686}:16686'
       - '${OTLP_HTTP_PORT:-4318}:4318'
@@ -111,6 +140,11 @@ services:
     profiles: [osrm]
     image: ghcr.io/project-osrm/osrm-backend:v26.4.0
     command: ['osrm-routed', '--algorithm', 'mld', '--max-table-size', '1001', '/data/mazowieckie.osrm']
+    restart: unless-stopped
+    # The routing graph is read into memory (waw about 400 MB).
+    mem_limit: 2g
+    cpus: 2.0
+    networks: [app]
     volumes:
       - ../osrm/data/waw:/data:ro
     ports:
@@ -120,6 +154,11 @@ services:
     profiles: [osrm]
     image: ghcr.io/project-osrm/osrm-backend:v26.4.0
     command: ['osrm-routed', '--algorithm', 'mld', '--max-table-size', '1001', '/data/lithuania.osrm']
+    restart: unless-stopped
+    # The routing graph is read into memory (waw about 400 MB).
+    mem_limit: 2g
+    cpus: 2.0
+    networks: [app]
     volumes:
       - ../osrm/data/vno:/data:ro
     ports:
@@ -135,7 +174,11 @@ services:
       context: ../..
       dockerfile: infra/docker/tools.Dockerfile
     command: ['infra/compose/init.sh']
+    # Root for one thing: handing the storage volume to the user `node` of transit-data
+    # (init.sh, last step). A one-shot job, it exits when the database is ready.
     user: root
+    mem_limit: 1g
+    networks: [data]
     environment:
       PGHOST: postgres
       PGPORT: '5432'
@@ -163,6 +206,10 @@ services:
   # Car times without road data: straight line x 1.4 at 36 km/h + 60 s.
   osrm-stub:
     profiles: [full]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    networks: [app]
     image: ${IMAGE_REGISTRY:-heatmap}/tools:${IMAGE_TAG:-local}
     working_dir: /app/services/accessibility
     command: ['node', 'src/test-support/osrm-stub.ts']
@@ -178,6 +225,10 @@ services:
   # Photon-compatible addresses of testville; no request leaves the machine.
   geocoder-stub:
     profiles: [full]
+    restart: unless-stopped
+    mem_limit: 256m
+    cpus: 0.5
+    networks: [app]
     image: ${IMAGE_REGISTRY:-heatmap}/tools:${IMAGE_TAG:-local}
     working_dir: /app/services/places
     command: ['node', 'src/test-support/geocoder-stub.ts']
@@ -198,6 +249,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args:
         SERVICE: services/identity
+        PORT: '3001'
     environment:
       <<: *common-env
       SERVICE_NAME: identity
@@ -218,6 +270,9 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args:
         SERVICE: services/transit-data
+        PORT: '3002'
+    # Builds the timetable of a date for accessibility from a city-size feed.
+    mem_limit: 1g
     environment:
       <<: *common-env
       SERVICE_NAME: transit-data
@@ -236,6 +291,10 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args:
         SERVICE: services/accessibility
+        PORT: '3003'
+    # Timetables of a few dates per city in memory, several maps computed at once.
+    mem_limit: 2g
+    cpus: 2.0
     environment:
       <<: *common-env
       SERVICE_NAME: accessibility
@@ -268,6 +327,7 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args:
         SERVICE: services/places
+        PORT: '3004'
     environment:
       <<: *common-env
       SERVICE_NAME: places
@@ -287,6 +347,9 @@ services:
       dockerfile: infra/docker/service.Dockerfile
       args:
         SERVICE: apps/gateway
+        PORT: '8080'
+    mem_limit: 256m
+    networks: [edge, app, data]
     environment:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
@@ -322,6 +385,9 @@ services:
       context: ../..
       dockerfile: infra/docker/web.Dockerfile
     restart: unless-stopped
+    mem_limit: 128m
+    cpus: 0.5
+    networks: [edge]
     depends_on:
       gateway:
         condition: service_healthy
@@ -337,3 +403,8 @@ volumes:
   pgdata:
   rabbitmqdata:
   transitstorage:
+
+networks:
+  edge:
+  app:
+  data:
