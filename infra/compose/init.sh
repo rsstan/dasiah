@@ -20,11 +20,14 @@ count() { scripts/db-as.sh superuser -Atqc "$1"; }
 # resolution, e.g. 9 -> 10 in migration 0007), gets its grid (re)built from its boundary; the
 # access stops of its feeds are recomputed with it. The second hex digit of an H3 index is its
 # resolution (89... = 9, 8a... = 10).
-for city in $(count "SELECT c.code FROM transit.cities c
-                      WHERE NOT EXISTS (SELECT 1 FROM transit.hex_cells h WHERE h.city_id = c.city_id)
-                         OR EXISTS (SELECT 1 FROM transit.hex_cells h WHERE h.city_id = c.city_id
-                                     AND substr(h.h3_index, 2, 1) <> to_hex(c.h3_resolution))
-                      ORDER BY 1"); do
+# Assigned first: with `set -e` a failing query stops this script (inside `for ... in $(...)` it
+# would not).
+stale_grids="$(count "SELECT c.code FROM transit.cities c
+                       WHERE NOT EXISTS (SELECT 1 FROM transit.hex_cells h WHERE h.city_id = c.city_id)
+                          OR EXISTS (SELECT 1 FROM transit.hex_cells h WHERE h.city_id = c.city_id
+                                      AND substr(h.h3_index, 2, 1) <> to_hex(c.h3_resolution::int))
+                       ORDER BY 1")"
+for city in $stale_grids; do
   echo "grid of $city (re)built at its resolution"
   (cd services/transit-data && node src/cli/grid.ts --city "$city")
 done
