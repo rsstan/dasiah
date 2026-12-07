@@ -14,12 +14,13 @@ const cell = (h3: string, transitS: number | null, carS: number | null, cls?: Ce
 };
 
 describe('zoom levels', () => {
-  it('draws resolution 7 below zoom 10, 8 up to 12, 9 above, never finer than the data', () => {
-    expect([5, 9.9, 10, 12, 12.1, 13.9, 14, 16].map((z) => resolutionForZoom(z, 10))).toEqual([
-      7, 7, 8, 8, 9, 9, 10, 10,
+  it('draws resolution 9 in the overview of the whole city and the computed cells when zoomed in', () => {
+    const overview = 10.6;
+    expect([8, 10.6, 10.85, 10.9, 12, 16].map((z) => resolutionForZoom(z, overview, 10))).toEqual([
+      9, 9, 9, 10, 10, 10,
     ]);
-    expect(resolutionForZoom(16, 9)).toBe(9); // never finer than the data
-    expect(resolutionForZoom(15, 8)).toBe(8);
+    expect(resolutionForZoom(16, overview, 9)).toBe(9); // never finer than the data
+    expect(resolutionForZoom(8, overview, 8)).toBe(8);
   });
 });
 

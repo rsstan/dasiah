@@ -253,7 +253,7 @@ Details and measurements: [docs/evidence/frontend-performance.md](../docs/eviden
 - **Code splitting:** lazy pages and a lazy map engine (above); h3-js is not in the start chunk.
   The first visit of `/`, `/sign-in` or `/places` loads about 125 kB of JavaScript (gzip), none of
   it MapLibre (checked by an end-to-end test).
-- **Web Worker:** the polygons of the cells and their merging when zoomed out are prepared in
+- **Web Worker:** the polygons of the cells and their merging for the overview are prepared in
   [hexagons.worker.ts](../apps/web/src/features/map/hexagons.worker.ts) by
   [useHexagons](../apps/web/src/features/map/useHexagons.ts): one worker per map, results kept per
   resolution, stale answers dropped, main-thread fallback where workers are missing or fail. With
@@ -347,7 +347,8 @@ Orange pages need a signed-in user; without one the guard opens sign-in and retu
 Main flows:
 
 1. **Look at a map (anonymous).** Home → a city → type an address and pick a suggestion (or click
-   the map) → the cells appear; zoom out merges them; a click on a cell shows both times and the
+   the map) → the cells appear, merged into resolution 9 while the whole city is in view; zooming in shows
+   the computed cells; a click on a cell shows both times and the
    ratio; the address bar now holds a link to this map.
 2. **Save a place.** Sign in (from the menu; the page returns to the city) → "Save this start
    point" → kind and name → it appears as a quick pick in the city and on the places page.

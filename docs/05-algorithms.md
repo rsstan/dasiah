@@ -208,9 +208,10 @@ bumping `ALGO_VERSION` (3 since the grid moved to resolution 10).
 - Cells arrive as H3 indexes; polygons are built in the browser with `cellToBoundary` and drawn
   as one MapLibre `fill` layer coloured by class, placed below the basemap's first label layer so
   street and place names stay readable (`apps/web/src/map/`).
-- Zoom levels: below zoom 10 aggregate to resolution 7, 10 to 12 resolution 8, above 12 to below
-  14 resolution 9, from zoom 14 the computed cells of resolution 10 (`cellToParent`; never finer
-  than the data). A merged cell takes the median ratio, transit and car time of
+- Zoom levels: two only. In the overview, when the map is zoomed out so far that the whole city
+  fits with a 20 px margin (the zoom `cameraForBounds` gives for the city's bounds, plus 0.25),
+  the cells are merged into resolution 9 (`cellToParent`); any zoom further in shows the computed
+  cells of resolution 10 (never finer than the data). A merged cell takes the median ratio, transit and car time of
   its children that have a value and is classified with the legend (`minRatio` inclusive,
   `maxRatio` exclusive); if no child has a ratio it takes the most frequent special class
   (`unreachable` or `no_transit`), ties broken by legend order.

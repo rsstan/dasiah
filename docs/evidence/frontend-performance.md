@@ -55,7 +55,9 @@ CPU slowed down four times, an empty basemap (so that tiles from the internet do
 numbers), a Warsaw map of 5 333 cells. The page records its long tasks and the gaps between
 animation frames, first while the map is computed and drawn, then while zooming out (the cells are
 merged into parents, resolution 7). Baseline: the same run with only the hexagon worker disabled,
-so the hook prepares on the main thread as before 8A.9. Median (range) of nine runs:
+so the hook prepares on the main thread as before 8A.9. Median (range) of nine runs, measured
+when the map still had four display levels (7 to 10) and a resolution 9 grid; the test now
+measures the overview at resolution 9 and zooming in to the computed cells of resolution 10:
 
 | Phase | Measure | Main thread | Worker |
 | --- | --- | --- | --- |

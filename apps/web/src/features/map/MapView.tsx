@@ -74,8 +74,11 @@ export const MapView = memo(function MapView({ bounds, results, legend, origin, 
   const markerRef = useRef<maplibregl.Marker | undefined>(undefined);
   const pickRef = useRef(onPick);
   const legendRef = useRef(legend);
+  const boundsRef = useRef(bounds);
   const [loaded, setLoaded] = useState(false);
   const [zoom, setZoom] = useState(11);
+  /** The zoom at which the whole city fits with a margin; at or below it the overview is drawn. */
+  const [overviewZoom, setOverviewZoom] = useState(11);
   const [mapError, setMapError] = useState<string | undefined>(undefined);
   const { theme } = useTheme();
   const themeRef = useRef(theme);
@@ -113,9 +116,11 @@ export const MapView = memo(function MapView({ bounds, results, legend, origin, 
       map.addSource(SOURCE, { type: 'geojson', data: EMPTY });
       map.addLayer(CELL_LAYER, firstLabel(map.getStyle()));
       setZoom(map.getZoom());
+      setOverviewZoom(fitZoom(map, boundsRef.current));
       setLoaded(true);
     });
     map.on('zoomend', () => setZoom(map.getZoom()));
+    map.on('resize', () => setOverviewZoom(fitZoom(map, boundsRef.current)));
     map.on('mouseenter', FILL, () => (map.getCanvas().style.cursor = 'pointer'));
     map.on('mouseleave', FILL, () => (map.getCanvas().style.cursor = ''));
     map.on('click', (e: MapMouseEvent) => {
@@ -152,10 +157,17 @@ export const MapView = memo(function MapView({ bounds, results, legend, origin, 
 
   // City switch: fly to the new city.
   useEffect(() => {
-    mapRef.current?.fitBounds([bounds.west, bounds.south, bounds.east, bounds.north], { padding: 20, duration: 600 });
+    boundsRef.current = bounds;
+    const map = mapRef.current;
+    if (map === undefined) {
+      return;
+    }
+    map.fitBounds([bounds.west, bounds.south, bounds.east, bounds.north], { padding: FIT_PADDING, duration: 600 });
+    setOverviewZoom(fitZoom(map, bounds));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bounds.west, bounds.south, bounds.east, bounds.north]);
 
-  const resolution = results === undefined ? undefined : resolutionForZoom(zoom, results.resolution);
+  const resolution = results === undefined ? undefined : resolutionForZoom(zoom, overviewZoom, results.resolution);
   // Prepared off the main thread; while a new resolution is prepared the previous cells stay.
   const prepared = useHexagons(results, resolution, legend);
   const data = results === undefined ? EMPTY : prepared;
@@ -195,6 +207,15 @@ export const MapView = memo(function MapView({ bounds, results, legend, origin, 
     </div>
   );
 });
+
+/** Margin around the city, in pixels, when the map shows it whole. */
+const FIT_PADDING = 20;
+
+/** The zoom at which the city's bounding box fits the map with FIT_PADDING. */
+function fitZoom(map: maplibregl.Map, bounds: BoundingBox): number {
+  const camera = map.cameraForBounds([bounds.west, bounds.south, bounds.east, bounds.north], { padding: FIT_PADDING });
+  return camera?.zoom ?? map.getZoom();
+}
 
 function popupContent(cell: MapCell, legend: readonly LegendClass[], onStartHere: () => void): HTMLElement {
   const root = document.createElement('div');
