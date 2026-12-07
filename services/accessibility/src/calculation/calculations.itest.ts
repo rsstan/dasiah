@@ -284,8 +284,9 @@ describe('a map of testville', () => {
     expect(statuses.filter((s) => s === 201)).toHaveLength(1);
     expect(statuses.every((s) => [200, 201, 202].includes(s))).toBe(true);
     expect(new Set(answers.map((r) => r.json().calculationId)).size).toBe(1);
-    const chunks = Math.ceil(answers[0]?.json().cellCount === null ? 2 : 1);
-    expect(osrm.requests - before).toBeLessThanOrEqual(2 * chunks);
+    // One map's worth of OSRM requests: the cells in chunks of OSRM_CHUNK_SIZE, asked once.
+    const cells = service.ctx.timetables.current('waw')?.cells.count ?? 0;
+    expect(osrm.requests - before).toBe(Math.ceil(cells / service.ctx.config.OSRM_CHUNK_SIZE));
     const { rows } = await db.admin.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM accessibility.calculations WHERE departure_s = $1`,
       [t(8, 30)],

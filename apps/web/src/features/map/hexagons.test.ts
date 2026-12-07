@@ -15,7 +15,10 @@ const cell = (h3: string, transitS: number | null, carS: number | null, cls?: Ce
 
 describe('zoom levels', () => {
   it('draws resolution 7 below zoom 10, 8 up to 12, 9 above, never finer than the data', () => {
-    expect([5, 9.9, 10, 12, 12.1, 16].map((z) => resolutionForZoom(z, 9))).toEqual([7, 7, 8, 8, 9, 9]);
+    expect([5, 9.9, 10, 12, 12.1, 13.9, 14, 16].map((z) => resolutionForZoom(z, 10))).toEqual([
+      7, 7, 8, 8, 9, 9, 10, 10,
+    ]);
+    expect(resolutionForZoom(16, 9)).toBe(9); // never finer than the data
     expect(resolutionForZoom(15, 8)).toBe(8);
   });
 });

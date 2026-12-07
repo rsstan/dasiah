@@ -24,7 +24,8 @@ export const configSchema = baseConfigSchema.extend({
   /** Per-attempt timeout towards identity, transit-data and places. */
   UPSTREAM_TIMEOUT_MS: z.coerce.number().int().min(100).default(10_000),
   /** accessibility computes maps synchronously, so it gets longer. */
-  ACCESSIBILITY_TIMEOUT_MS: z.coerce.number().int().min(100).default(60_000),
+  // A map through the public OSRM: about 75 requests at one per second at resolution 10.
+  ACCESSIBILITY_TIMEOUT_MS: z.coerce.number().int().min(100).default(180_000),
   BREAKER_THRESHOLD: z.coerce.number().int().min(1).default(5),
   BREAKER_HALF_OPEN_MS: z.coerce.number().int().min(100).default(10_000),
   RATE_LIMIT_WINDOW_S: z.coerce.number().int().min(1).default(60),

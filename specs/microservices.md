@@ -291,7 +291,8 @@ city**. There are three kinds:
 | in Docker (A, C, D) | `CONTAINER_OSRM_URLS`, `CONTAINER_OSRM_DEFAULT_URL` (+ `_PARALLEL`, `_MIN_INTERVAL_MS`) | the stand-in for every city (local stacks work offline) |
 | on the host (B) | `OSRM_URLS`, `OSRM_DEFAULT_URL` | none; start the stand-in with `PORT=5000 node services/accessibility/src/test-support/osrm-stub.ts` and point both at `http://localhost:5000` |
 
-A map of 4 300 cells through the public server takes 9 requests, about 8 s the first time;
+A map of a city of 30 000 cells (Vilnius, resolution 10) through the public server takes about 61
+requests, a little over a minute the first time (the gateway waits up to 3 minutes for a map);
 repeated questions come from the cache. Requests identify themselves as `transit-heatmap/1.0`.
 
 **Own OSRM**, once per city:

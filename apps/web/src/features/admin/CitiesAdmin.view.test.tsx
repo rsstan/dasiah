@@ -97,7 +97,7 @@ describe('cities (admin)', () => {
       name: 'Vilnius',
       countryCode: 'LT',
       timezone: 'Europe/Vilnius',
-      h3Resolution: 9,
+      h3Resolution: 10,
       boundary: AREA,
     });
     expect(await screen.findByText(/Vilnius added with 412 cells/)).toBeTruthy();

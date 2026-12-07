@@ -175,7 +175,7 @@ beforeAll(async () => {
     DOWNLOAD_TIMEOUT_MS: '5000',
     BOUNDARY_SEARCH_URL: publisherUrl,
     REDIS_URL: redis.url,
-    MAX_GRID_CELLS: '2000',
+    MAX_GRID_CELLS: '20000',
   });
   service = await createService(config, captureLogger('transit-data').logger);
   await service.app.ready();
@@ -194,7 +194,7 @@ beforeAll(async () => {
       ],
     ] as [number, number][][],
   };
-  await transaction(service.ctx.db, (trx) => replaceGrid(trx, 1, JSON.stringify(square), gridCells(square, 9)));
+  await transaction(service.ctx.db, (trx) => replaceGrid(trx, 1, JSON.stringify(square), gridCells(square, 10)));
 });
 
 afterAll(async () => {
@@ -212,7 +212,7 @@ describe('cities', () => {
     expect(res.json().items[0]).toMatchObject({
       code: 'waw',
       timezone: 'Europe/Warsaw',
-      h3Resolution: 9,
+      h3Resolution: 10,
       activeFeed: null,
     });
     expect((await call('GET', '/cities/waw/coverage')).statusCode).toBe(404);
@@ -448,7 +448,7 @@ describe('internal API', () => {
   it('serves the access stops of every cell of the grid', async () => {
     const res = await call('GET', `/internal/feed-versions/${good}/hex-access`, { 'accept-encoding': 'gzip' });
     const body = JSON.parse(gunzipSync(res.rawPayload).toString());
-    expect(body).toMatchObject({ feedVersionId: good, cityCode: 'waw', resolution: 9 });
+    expect(body).toMatchObject({ feedVersionId: good, cityCode: 'waw', resolution: 10 });
     const withStops = body.cells.filter((c: { stops: unknown[] }) => c.stops.length > 0);
     expect(withStops.length).toBeGreaterThan(100);
     expect(body.cells.length).toBeGreaterThan(withStops.length);
@@ -592,7 +592,11 @@ describe('command line', () => {
 
   it('refuses a grid without a city, for an unknown city or from a missing file', async () => {
     await expect(gridCommand([], env)).rejects.toThrow(/usage/);
-    await expect(gridCommand(['--city', 'xxx'], env)).rejects.toThrow(/ENOENT/);
+    // No reference file and nothing stored: an unknown city.
+    await expect(gridCommand(['--city', 'xxx'], env)).rejects.toThrow(/unknown city xxx/);
+    await expect(gridCommand(['--city', 'waw', '--boundary', join(dir, 'missing.geojson')], env)).rejects.toThrow(
+      /ENOENT/,
+    );
     await writeFile(join(dir, 'b.geojson'), JSON.stringify({ type: 'Polygon', coordinates: [[]] }));
     await expect(gridCommand(['--city', 'xxx', '--boundary', join(dir, 'b.geojson')], env)).rejects.toThrow(
       /unknown city xxx/,
@@ -638,11 +642,11 @@ describe('cities added by the admin', () => {
     expect(city).toMatchObject({
       code: 'vno',
       timezone: 'Europe/Vilnius',
-      h3Resolution: 9,
+      h3Resolution: 10,
       isEnabled: true,
       activeFeed: null,
     });
-    expect(city.cellCount).toBe(gridCells(VILNIUS_AREA, 9).length);
+    expect(city.cellCount).toBe(gridCells(VILNIUS_AREA, 10).length);
     expect(city.cellCount).toBeGreaterThan(100);
     expect(city.bounds.west).toBeCloseTo(25.25);
     const listed = (await call('GET', '/cities')).json().items.map((c: { code: string }) => c.code);
@@ -670,7 +674,7 @@ describe('cities added by the admin', () => {
     };
     const big = await call('POST', '/admin/cities', ADMIN, { ...other, boundary: region });
     expect(big.statusCode).toBe(422);
-    expect(big.json().detail).toMatch(/between 1 and 2000/);
+    expect(big.json().detail).toMatch(/between 1 and 20000/);
     const line = {
       type: 'Polygon',
       coordinates: [
@@ -702,6 +706,28 @@ describe('cities added by the admin', () => {
       .json()
       .items.find((c: { code: string }) => c.code === 'vno');
     expect(vno.feedSources).toEqual([source]);
+  });
+
+  it('rebuilds the grid of a city added by the admin from its stored boundary (no file)', async () => {
+    const before = (await call('GET', '/admin/cities', ADMIN))
+      .json()
+      .items.find((c: { code: string }) => c.code === 'vno');
+    await db.admin.query(
+      `DELETE FROM transit.hex_cells WHERE city_id = (SELECT city_id FROM transit.cities WHERE code = 'vno')`,
+    );
+    await gridCommand(['--city', 'vno'], {
+      SERVICE_NAME: 'transit-data',
+      PORT: '3002',
+      LOG_LEVEL: 'fatal',
+      DATABASE_URL: db.url('svc_transit'),
+      AMQP_URL: broker.url,
+      STORAGE_PATH: storageDir,
+    });
+    const after = (await call('GET', '/admin/cities', ADMIN))
+      .json()
+      .items.find((c: { code: string }) => c.code === 'vno');
+    expect(after.cellCount).toBe(before.cellCount);
+    expect(after.cellCount).toBe(gridCells(VILNIUS_AREA, 10).length);
   });
 
   it('hides a disabled city from users and shows it again', async () => {

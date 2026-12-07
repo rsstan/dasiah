@@ -869,7 +869,10 @@ export interface components {
             countryCode: string;
             /** @description IANA time zone, e.g. Europe/Vilnius. */
             timezone: string;
-            /** @default 9 */
+            /**
+             * @description H3 resolution of the grid; 10 = cells with an edge of about 76 m (about 0.015 km²).
+             * @default 10
+             */
             h3Resolution: number;
             boundary: components["schemas"]["GeoJsonArea"];
         };
@@ -1837,7 +1840,7 @@ export interface operations {
                  *       "name": "Vilnius",
                  *       "countryCode": "LT",
                  *       "timezone": "Europe/Vilnius",
-                 *       "h3Resolution": 9,
+                 *       "h3Resolution": 10,
                  *       "boundary": {
                  *         "type": "Polygon",
                  *         "coordinates": [

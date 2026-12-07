@@ -48,7 +48,7 @@ search, native mobile apps, step-free routing.
 | --- | --- |
 | GTFS | Open format for public transport timetables (zip of CSV files) |
 | Feed version | One downloaded GTFS archive, identified by its SHA-256 |
-| H3 cell | Hexagon of Uber's H3 grid; resolution 9 (edge about 200 m) for the map, 10 for the origin |
+| H3 cell | Hexagon of Uber's H3 grid; resolution 10 (edge about 76 m) for the map and the origin; shown merged into resolutions 7-9 when zoomed out |
 | RAPTOR | Round-based public transit routing algorithm; one run gives arrival times at all stops |
 | OSRM | Open Source Routing Machine; its `table` service returns one-to-many driving times |
 | Ratio | `t_transit / t_car` for a destination cell |

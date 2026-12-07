@@ -47,7 +47,8 @@ Notes:
 
 ## 2. Hexagon grid
 
-Per city, once (and when bounds change): `polygonToCells(bounds, h3_resolution)` with h3-js for
+Per city, once (and when the boundary or the resolution changes): `polygonToCells(bounds,
+h3_resolution)` with h3-js for
 every polygon of the boundary (a Polygon or a MultiPolygon), insert into `transit.hex_cells` with
 `cellToLatLng` as centroid; the boundary is stored in `cities.bounds` as a MultiPolygon (made
 valid with `ST_MakeValid`).
@@ -58,11 +59,18 @@ valid with `ST_MakeValid`).
 - **Cities added by the admin** (`POST /admin/cities`): the boundary comes from Nominatim
   (`/search?featureType=settlement&polygon_geojson=1&polygon_threshold=0.0005`, at most one
   request per second by its usage policy); the admin checks it on a map, and the grid is built in
-  the same request. A boundary whose area gives more than `MAX_GRID_CELLS` cells (default 30 000;
+  the same request. A boundary whose area gives more than `MAX_GRID_CELLS` cells (default 80 000;
   a region, not a city) is refused from its area first, before any cell is computed.
 
-Size at resolution 9: Warsaw 5 333 cells, Vilnius 4 339 (cells at these latitudes average
-about 0.097 km2). The command also recomputes the access stops of the city's validated and
+**Resolution:** 10 for every city (decision of 2026-12-07; before: 9), the default of
+`cities.h3_resolution`. A cell has an edge of about 76 m and about 0.015 km² (0.0138 km² at these
+latitudes).
+
+- `infra/compose/init.sh` (run by db-init on every start) rebuilds the grid of each city whose
+  cells are not at its resolution, from the boundary file or the stored boundary.
+
+Size at resolution 10: Warsaw 37 320 cells, Vilnius 30 388 (at resolution 9 it was 5 333 and
+4 339). The command also recomputes the access stops of the city's validated and
 active feed versions; `mv_city_coverage` shows the new grid after the next activation (only the
 view owner may refresh it, which `activate_feed` does).
 
@@ -176,7 +184,8 @@ waiting, trip past midnight, unreachable stop, origin next to the destination.
 
 Stored: `transit_s`, `car_s`, `has_stop`. Derived by `v_calculation_results`:
 `ratio = round(transit_s / car_s, 2)` and the legend class from `ratio_classes`. Changing
-thresholds, the walking model, K, the horizon or the car factors requires bumping `ALGO_VERSION`.
+thresholds, the walking model, K, the horizon, the car factors or the grid resolution requires
+bumping `ALGO_VERSION` (3 since the grid moved to resolution 10).
 
 ## 9. Caching and clean-up
 
@@ -199,8 +208,9 @@ thresholds, the walking model, K, the horizon or the car factors requires bumpin
 - Cells arrive as H3 indexes; polygons are built in the browser with `cellToBoundary` and drawn
   as one MapLibre `fill` layer coloured by class, placed below the basemap's first label layer so
   street and place names stay readable (`apps/web/src/map/`).
-- Zoom levels: below zoom 10 aggregate to resolution 7, 10 to 12 resolution 8, above 12
-  resolution 9 (`cellToParent`). A merged cell takes the median ratio, transit and car time of
+- Zoom levels: below zoom 10 aggregate to resolution 7, 10 to 12 resolution 8, above 12 to below
+  14 resolution 9, from zoom 14 the computed cells of resolution 10 (`cellToParent`; never finer
+  than the data). A merged cell takes the median ratio, transit and car time of
   its children that have a value and is classified with the legend (`minRatio` inclusive,
   `maxRatio` exclusive); if no child has a ratio it takes the most frequent special class
   (`unreachable` or `no_transit`), ties broken by legend order.

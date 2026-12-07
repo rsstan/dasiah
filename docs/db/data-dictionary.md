@@ -414,7 +414,7 @@ Reference: supported cities.
 | name | text | no |  |  | City name in English. |
 | country_code | character(2) | no |  |  | ISO 3166-1 alpha-2 country code. |
 | timezone | text | no |  |  | IANA time zone of the timetable, e.g. Europe/Warsaw. |
-| h3_resolution | smallint | no | 9 |  | H3 resolution of the destination grid (9 = about 0.1 km2 per cell). |
+| h3_resolution | smallint | no | 10 |  | H3 resolution of the destination grid (10 = edge about 76 m, about 0.015 km2 per cell). |
 | bounds | geometry(MultiPolygon,4326) | no |  |  | Administrative boundary (MultiPolygon, WGS 84); the grid covers the cells whose centre lies inside. |
 | is_enabled | boolean | no | true |  | false = hidden from the city list. |
 

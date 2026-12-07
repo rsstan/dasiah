@@ -174,7 +174,7 @@ function AddCityForm() {
       return;
     }
     try {
-      const city = await create.mutateAsync({ ...values, h3Resolution: 9, boundary: chosen.boundary });
+      const city = await create.mutateAsync({ ...values, h3Resolution: 10, boundary: chosen.boundary });
       setMessage({
         error: false,
         text: `${city.name} added with ${city.cellCount.toLocaleString('en')} cells. Next: add its feed source, import it and activate the version.`,

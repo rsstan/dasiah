@@ -43,8 +43,8 @@ export const configSchema = baseConfigSchema
     /** Nominatim instance for the boundary of a city the admin adds (usage policy: 1 request/s). */
     BOUNDARY_SEARCH_URL: z.url({ protocol: /^https?$/ }).default('https://nominatim.openstreetmap.org'),
     BOUNDARY_SEARCH_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
-    /** Largest grid of a new city: a city, not a region (about 5 300 cells for Warsaw at resolution 9). */
-    MAX_GRID_CELLS: z.coerce.number().int().min(1).default(30_000),
+    /** Largest grid of a new city: a city, not a region (Warsaw about 37 000 cells at resolution 10). */
+    MAX_GRID_CELLS: z.coerce.number().int().min(1).default(80_000),
     TRUST_PROXY: z.stringbool().default(true),
   })
   .superRefine((c, ctx) => {

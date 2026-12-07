@@ -18,7 +18,11 @@ describe('gateway configuration', () => {
   it('parses the origin list and applies defaults', () => {
     const config = loadGatewayConfig(env);
     expect(config.WEB_ORIGIN).toEqual(['http://localhost:5173', 'https://heatmap.example']);
-    expect(config).toMatchObject({ UPSTREAM_TIMEOUT_MS: 10_000, ACCESSIBILITY_TIMEOUT_MS: 60_000, TRUST_PROXY: false });
+    expect(config).toMatchObject({
+      UPSTREAM_TIMEOUT_MS: 10_000,
+      ACCESSIBILITY_TIMEOUT_MS: 180_000,
+      TRUST_PROXY: false,
+    });
   });
 
   it('rejects non-HTTP upstream URLs', () => {

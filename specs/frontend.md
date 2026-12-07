@@ -257,7 +257,7 @@ Details and measurements: [docs/evidence/frontend-performance.md](../docs/eviden
   [hexagons.worker.ts](../apps/web/src/features/map/hexagons.worker.ts) by
   [useHexagons](../apps/web/src/features/map/useHexagons.ts): one worker per map, results kept per
   resolution, stale answers dropped, main-thread fallback where workers are missing or fail. With
-  5 333 cells and a four times slower CPU the median blocking time while a map is drawn drops
+  5 333 cells (measured at resolution 9, before the grid moved to 10) and a four times slower CPU the median blocking time while a map is drawn drops
   from 380 to 161 ms, and from 73 to 9 ms when zooming out.
 - **Memoisation:** `MapView` and `Legend` are memoised and the map gets a stable callback, so the
   map does not re-render with every change of the panel. Small lists are not memoised.

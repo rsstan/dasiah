@@ -140,7 +140,7 @@ test.describe('map performance', () => {
     const mainThread = await run(false);
     const worker = await run(true);
     const report = {
-      cells: 5333,
+      cells: 37320, // Warsaw at resolution 10
       cpuSlowdown: Number(process.env['E2E_CPU_SLOWDOWN'] ?? 1),
       mainThread: { compute: mainThread.compute, zoomOut: mainThread.zoomOut },
       worker: { compute: worker.compute, zoomOut: worker.zoomOut },

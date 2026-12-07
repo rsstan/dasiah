@@ -24,7 +24,7 @@ ON CONFLICT (route_type_id) DO UPDATE SET code = EXCLUDED.code, name = EXCLUDED.
 -- OpenStreetMap). The bounds are a rough rectangle around the city limits, replaced by the
 -- administrative boundary when the grid is generated (pnpm transit:grid --city waw).
 INSERT INTO transit.cities (city_id, code, name, country_code, timezone, h3_resolution, bounds) VALUES
-  (1, 'waw', 'Warsaw', 'PL', 'Europe/Warsaw', 9, ST_Multi(ST_MakeEnvelope(20.85, 52.10, 21.28, 52.37, 4326)))
+  (1, 'waw', 'Warsaw', 'PL', 'Europe/Warsaw', 10, ST_Multi(ST_MakeEnvelope(20.85, 52.10, 21.28, 52.37, 4326)))
 ON CONFLICT (city_id) DO UPDATE SET code = EXCLUDED.code, name = EXCLUDED.name,
   country_code = EXCLUDED.country_code, timezone = EXCLUDED.timezone;
 
