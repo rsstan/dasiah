@@ -314,6 +314,7 @@ erDiagram
     int2 route_type_id PK
     text code UK
     text name
+    int2 walk_radius_m
   }
   routes {
     int4 feed_version_id FK, PK, UK
@@ -514,13 +515,13 @@ Indexes:
 
 ### `transit.hex_stop_access`
 
-Mart: nearest stops of every cell with walking time. Recomputed for each feed version.
+Mart: access stops of every cell (within the walking radius of their mode, plus the nearest ones) with walking time. Recomputed for each feed version.
 
 | Column | Type | Null | Default | Key | Description |
 | --- | --- | --- | --- | --- | --- |
 | feed_version_id | integer | no |  | FK, PK | Feed version whose stops were used. |
 | h3_index | transit.h3_cell | no |  | FK, PK | Cell. |
-| stop_id | integer | no |  | FK, PK | One of the nearest stops of the cell. |
+| stop_id | integer | no |  | FK, PK | An access stop of the cell: within the walking radius of its mode or one of the nearest. |
 | walk_s | smallint | no |  |  | Walking time from the cell centre to the stop, seconds. |
 
 Constraints:
@@ -573,10 +574,12 @@ Reference: GTFS route_type codes (0 tram, 1 metro, 2 rail, 3 bus, ...).
 | route_type_id | smallint | no |  | PK | GTFS route_type value. |
 | code | text | no |  | UQ | Machine name of the mode, e.g. tram. |
 | name | text | no |  |  | Human-readable name of the mode. |
+| walk_radius_m | smallint | no | 500 |  | Walking distance (metres, straight line) within which a stop served by this mode counts as an access stop of a cell. |
 
 Constraints:
 
 - `route_types_code_check`: CHECK ((code ~ '^[a-z_]+$'::text))
+- `route_types_walk_radius`: CHECK (((walk_radius_m >= 100) AND (walk_radius_m <= 1500)))
 - `route_types_code_key`: UNIQUE (code)
 
 Indexes:
@@ -751,7 +754,7 @@ Indexes:
 | `analyze_feed_tables()` | function | Refreshes planner statistics of the staging, core GTFS and mart tables; used by promote_feed and the import. |
 | `gtfs_time_to_seconds(p_time text)` | function | '25:10:00' -> 90600. Hours may exceed 23. |
 | `promote_feed(IN p_fv integer)` | procedure | Staging to core for one feed version: type conversion, key assignment, quality gates. All or nothing. |
-| `rebuild_hex_stop_access(IN p_fv integer, IN p_max_m integer, IN p_k integer)` | procedure | For every cell of the feed's city: up to p_k stops within p_max_m metres, with walking time. |
+| `rebuild_hex_stop_access(IN p_fv integer, IN p_max_m integer, IN p_k integer)` | procedure | For every cell of the feed's city: every stop within the walking radius of its fastest mode (route_types.walk_radius_m) and the p_k nearest stops within p_max_m metres, with walking time. |
 | `rebuild_transfers(IN p_fv integer, IN p_max_m integer)` | procedure | Rebuilds walking transfers between stops of one feed version that are at most p_max_m metres apart. |
 | `tg_feed_version_status()` | trigger function | Trigger: allows only legal feed status transitions and stamps activated_at / archived_at. |
 | `walk_seconds(p_meters double precision)` | function | Straight-line metres to walking seconds. Single place where the walking model lives in SQL. |

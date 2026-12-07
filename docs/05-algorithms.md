@@ -76,8 +76,15 @@ view owner may refresh it, which `activate_feed` does).
 
 ## 3. Access stops and transfers (SQL procedures)
 
-- `rebuild_hex_stop_access`: for every cell, up to 5 nearest stops within 1 500 m of the
-  centroid, `walk_s = ceil(distance x 1.3 / 1.389)`.
+- `rebuild_hex_stop_access`: for every cell, every stop within the walking radius of the
+  fastest mode that serves it, plus the 5 nearest stops within 1 500 m of the centroid (so
+  sparse areas keep their access), `walk_s = ceil(distance x 1.3 / 1.389)`. The radius is
+  reference data per route type (`route_types.walk_radius_m`): metro and rail 1 000 m, tram
+  700 m, bus, trolleybus and the rest 500 m; a stop served by several modes takes the largest.
+  Only the 5 nearest stops were kept before: at a hub with dozens of stop poles they were a few
+  night bus poles and one platform, so the metro and the day lines a few hundred metres away
+  were missing and hubs looked hard to reach (Dworzec Centralny, decision 2026-12-07).
+  The origin side (section 6) takes every stop within 1 000 m.
 - `rebuild_transfers`: stop pairs within 300 m, same formula, both directions.
 - A cell with no row in `hex_stop_access` has no transit access.
 
@@ -185,7 +192,8 @@ waiting, trip past midnight, unreachable stop, origin next to the destination.
 Stored: `transit_s`, `car_s`, `has_stop`. Derived by `v_calculation_results`:
 `ratio = round(transit_s / car_s, 2)` and the legend class from `ratio_classes`. Changing
 thresholds, the walking model, K, the horizon, the car factors or the grid resolution requires
-bumping `ALGO_VERSION` (3 since the grid moved to resolution 10).
+bumping `ALGO_VERSION` (3 since the grid moved to resolution 10, 4 since access stops depend on
+the mode).
 
 ## 9. Caching and clean-up
 

@@ -33,6 +33,12 @@ SELECT pg_temp.must_fail($q$INSERT INTO transit.cities (code, name, country_code
 SELECT pg_temp.must_fail($q$INSERT INTO transit.cities (code, name, country_code, timezone, bounds)
   VALUES ('bow', 'Bow tie', 'LT', 'Europe/Vilnius',
           ST_Multi(ST_GeomFromText('POLYGON((25 54, 25.1 54.1, 25.1 54, 25 54.1, 25 54))', 4326)))$q$, 'self-intersecting boundary');
+DO $$
+BEGIN
+  ASSERT (SELECT walk_radius_m FROM transit.route_types WHERE code = 'metro') = 1000, 'metro walk radius';
+  ASSERT (SELECT walk_radius_m FROM transit.route_types WHERE code = 'bus') = 500, 'bus walk radius';
+END $$;
+SELECT pg_temp.must_fail($q$UPDATE transit.route_types SET walk_radius_m = 50 WHERE code = 'bus'$q$, 'walk radius below 100 m');
 
 INSERT INTO transit.feed_versions (feed_source_id, sha256, storage_key)
 VALUES (1, sha256('smoke'), 'raw/smoke.zip');
@@ -91,6 +97,22 @@ BEGIN
   ASSERT (SELECT hex_with_stop FROM transit.mv_city_coverage WHERE feed_version_id = fv) = 1;
   ASSERT (SELECT count(*) FROM transit.outbox WHERE event_type = 'transit.feed.activated.v1') = 1;
 END $$;
+-- Access by mode: with the nearest-stop fallback off (p_k = 0) a cell 800 m from S1 (bus and
+-- metro, radius 1 000 m) reaches it, a cell 800 m from S2 (bus only, radius 500 m) reaches nothing.
+INSERT INTO transit.hex_cells (h3_index, city_id, centroid) VALUES
+  ('891f53c9a4bffff', 1, ST_SetSRID(ST_MakePoint(21.0000, 52.2228), 4326)::geography),  -- 800 m south of S1
+  ('891f53c9a4fffff', 1, ST_SetSRID(ST_MakePoint(21.0217, 52.2400), 4326)::geography);  -- 800 m east of S2, 1.1 km from S3b
+CALL transit.rebuild_hex_stop_access(:fv, 1500, 0);
+DO $$
+DECLARE fv int := (SELECT feed_version_id FROM transit.feed_versions WHERE storage_key = 'raw/smoke.zip');
+BEGIN
+  ASSERT (SELECT array_agg(s.gtfs_id) FROM transit.hex_stop_access a JOIN transit.stops s USING (feed_version_id, stop_id)
+           WHERE a.feed_version_id = fv AND a.h3_index = '891f53c9a4bffff') = ARRAY['S1'], 'metro stop within 1 000 m';
+  ASSERT NOT EXISTS (SELECT 1 FROM transit.hex_stop_access WHERE feed_version_id = fv AND h3_index = '891f53c9a4fffff'),
+         'bus stop beyond 500 m';
+END $$;
+DELETE FROM transit.hex_cells WHERE h3_index IN ('891f53c9a4bffff', '891f53c9a4fffff');
+CALL transit.rebuild_hex_stop_access(:fv);
 SELECT pg_temp.must_fail(format($q$UPDATE transit.feed_versions SET status = 'staged' WHERE feed_version_id = %s$q$, :fv),
                          'illegal status change active -> staged');
 SELECT pg_temp.must_fail($q$INSERT INTO transit.stop_times VALUES (1, 1, 1, 1, 100, 50)$q$, 'departure before arrival');

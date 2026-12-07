@@ -453,7 +453,7 @@ describe('internal API', () => {
     expect(withStops.length).toBeGreaterThan(100);
     expect(body.cells.length).toBeGreaterThan(withStops.length);
     for (const cell of withStops as { stops: [number, number][] }[]) {
-      expect(cell.stops.length).toBeLessThanOrEqual(5);
+      expect(new Set(cell.stops.map((s) => s[0])).size).toBe(cell.stops.length);
       expect(cell.stops.map((s) => s[1])).toEqual([...cell.stops.map((s) => s[1])].sort((a, b) => a - b));
     }
   });
