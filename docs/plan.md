@@ -189,6 +189,8 @@ RabbitMQ, tracing (Jaeger). Open points below; minimum first.
       Done when: a map of Warsaw has about 37 000 cells and the closest zoom shows resolution 10; a city on the public OSRM gets its map within the limits; every test passes.
 - [ ] B.5c Access stops by mode (decision 2026-12-07): a cell reaches every stop within the walking radius of the fastest mode serving it (metro and rail 1 000 m, tram 700 m, bus and trolleybus 500 m; reference data `route_types.walk_radius_m`) plus its 5 nearest stops within 1.5 km, instead of only the 5 nearest (hubs with many stop poles lost their metro and day lines); access rebuilt for the loaded feeds by the migration; `ALGO_VERSION` 4.
       Done when: the cell of Dworzec Centralny reaches the metro Centrum and the day lines; the class distribution of a map from there is compared before and after; every test passes.
+- [ ] B.5d Frequency-based trips (decision 2026-12-08): `frequencies.txt` is imported and expanded into real trips (the Warsaw metro was given only there and ran from 00:00 to 00:39 in the maps); the feeds are imported again after the deployment.
+      Done when: the metro of Warsaw runs all day in the imported feed; a map from Dworzec Centralny reaches Kabaty in about the metro time; every test passes.
 - [ ] B.11 Code quality analysis: SonarQube Cloud (free for public repositories, sign-in with GitHub) as a gate in CI.
       Done when: the quality gate is green and required for the deployment.
 - [ ] B.12 Documentation `specs/backend.md`: how to run, where each criterion is implemented, architecture and layers, SOLID, API, errors and status codes, logging, monitoring, deployment, security; requirements matrix.

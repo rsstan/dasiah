@@ -10,9 +10,9 @@ Online part (per request, `accessibility`): steps 5 to 9.
    was imported before, the new version ends as `failed`: nothing new.
 2. Store the zip in object storage under `raw/<source>/<sha256>.zip`; `downloaded`.
 3. Stream each needed file (`agency`, `routes`, `stops`, `trips`, `stop_times`, `calendar`,
-   `calendar_dates`) into its `transit_staging` table with `COPY ... FROM STDIN`, selecting
+   `calendar_dates`, `frequencies`) into its `transit_staging` table with `COPY ... FROM STDIN`, selecting
    only the staged columns by header name and adding `feed_version_id`. Missing optional files
-   (`calendar` or `calendar_dates`) are fine. Strip the UTF-8 BOM. Set status `staged`.
+   (`calendar` or `calendar_dates`, `frequencies`) are fine. Strip the UTF-8 BOM. Set status `staged`.
 4. In one transaction: `CALL transit.promote_feed(id)`, `CALL transit.rebuild_transfers(id)`,
    `CALL transit.rebuild_hex_stop_access(id)`. On error: roll back, set `failed` with the message.
 5. Activation is a separate admin action (`CALL transit.activate_feed(id)`).
@@ -39,6 +39,14 @@ Notes:
 - Rows of `stops.txt` with `location_type` other than empty or 0 are stations or entrances and
   are skipped.
 - Extended route types (100 to 1700; Vilnius uses 800 for trolleybuses) are in the reference data.
+- Frequency-based trips (`frequencies.txt`; the Warsaw metro M1 and M2 are given only this way):
+  the trip in `trips.txt` is a template whose stop times give only the running times. For each
+  row `start_time`, `end_time`, `headway_secs`, `promote_feed` creates trips departing at
+  `start_time + k x headway_secs` (before `end_time`), gtfs id `<template>@<departure seconds>`,
+  with the template's stop times shifted, and removes the template. `exact_times = 0` ("about
+  every N seconds") is expanded the same way. Rows with an unknown trip, a headway of 0 or an
+  empty period fail the import. Before this was implemented (decision 2026-12-08) the metro ran
+  only from 00:00 to 00:39, so daytime maps went by bus and tram.
 - `promote_feed` refreshes planner statistics (`transit.analyze_feed_tables()`) after staging and
   before the stop_times step, and the importer does again at the end: without them the planner
   misjudges freshly inserted rows (see `docs/evidence/import.md`).

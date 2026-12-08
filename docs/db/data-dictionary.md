@@ -753,7 +753,7 @@ Indexes:
 | `activate_feed(IN p_fv integer)` | procedure | Makes a validated feed version the active one and publishes transit.feed.activated.v1. |
 | `analyze_feed_tables()` | function | Refreshes planner statistics of the staging, core GTFS and mart tables; used by promote_feed and the import. |
 | `gtfs_time_to_seconds(p_time text)` | function | '25:10:00' -> 90600. Hours may exceed 23. |
-| `promote_feed(IN p_fv integer)` | procedure | Staging to core for one feed version: type conversion, key assignment, quality gates. All or nothing. |
+| `promote_feed(IN p_fv integer)` | procedure | Staging to core for one feed version: type conversion, key assignment, quality gates, expansion of frequency-based trips. All or nothing. |
 | `rebuild_hex_stop_access(IN p_fv integer, IN p_max_m integer, IN p_k integer)` | procedure | For every cell of the feed's city: every stop within the walking radius of its fastest mode (route_types.walk_radius_m) and the p_k nearest stops within p_max_m metres, with walking time. |
 | `rebuild_transfers(IN p_fv integer, IN p_max_m integer)` | procedure | Rebuilds walking transfers between stops of one feed version that are at most p_max_m metres apart. |
 | `tg_feed_version_status()` | trigger function | Trigger: allows only legal feed status transitions and stamps activated_at / archived_at. |
@@ -802,6 +802,23 @@ Staging: calendar_dates.txt as loaded by COPY.
 | service_id | text | yes |  |  | GTFS service_id. |
 | date | text | yes |  |  | GTFS date, YYYYMMDD. |
 | exception_type | text | yes |  |  | 1 = service added on the date, 2 = removed. |
+
+### `transit_staging.frequencies`
+
+Staging: frequencies.txt as loaded by COPY.
+
+| Column | Type | Null | Default | Key | Description |
+| --- | --- | --- | --- | --- | --- |
+| feed_version_id | integer | no |  |  | Feed version being imported. |
+| trip_id | text | yes |  |  | GTFS trip_id of the template trip. |
+| start_time | text | yes |  |  | First departure of the period (HH:MM:SS, may exceed 24:00:00). |
+| end_time | text | yes |  |  | End of the period; no departure at or after it. |
+| headway_secs | text | yes |  |  | Seconds between departures. |
+| exact_times | text | yes |  |  | GTFS exact_times (0 or empty: about every headway_secs; 1: exactly). Expanded the same way. |
+
+Indexes:
+
+- `transit_staging.frequencies_feed_version_id_idx`: btree (feed_version_id)
 
 ### `transit_staging.routes`
 
@@ -1389,6 +1406,7 @@ Triggers:
 | transit_staging | agency | transit_rw | DELETE, INSERT, SELECT, UPDATE |
 | transit_staging | calendar | transit_rw | DELETE, INSERT, SELECT, UPDATE |
 | transit_staging | calendar_dates | transit_rw | DELETE, INSERT, SELECT, UPDATE |
+| transit_staging | frequencies | transit_rw | DELETE, INSERT, SELECT, UPDATE |
 | transit_staging | routes | transit_rw | DELETE, INSERT, SELECT, UPDATE |
 | transit_staging | stop_times | transit_rw | DELETE, INSERT, SELECT, UPDATE |
 | transit_staging | stops | transit_rw | DELETE, INSERT, SELECT, UPDATE |

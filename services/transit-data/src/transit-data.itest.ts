@@ -481,6 +481,42 @@ describe('unusual archives', () => {
     expect(await coreRows(version.id)).toEqual(await coreRows(good));
   });
 
+  it('expands frequency-based trips into real trips and drops their templates', async () => {
+    // As in the Warsaw metro: the trip in trips.txt only gives running times (F 0, C +5, G +10 min).
+    const frequencies = [
+      'trip_id,start_time,end_time,headway_secs,exact_times',
+      'R2_WK_0805_S,08:05:00,08:30:00,600,0', // 08:05, 08:15, 08:25 (not 08:35: past the end)
+      'R2_WK_0805_S,08:30:00,08:31:00,60,1', // 08:30
+    ].join('\n');
+    const version = await imported({ ...(await testvilleFiles()), 'frequencies.txt': frequencies });
+    expect(version).toMatchObject({ status: 'validated', errorMessage: null });
+    const base = await coreRows(good);
+    expect(await coreRows(version.id)).toMatchObject({
+      trips: (base['trips'] ?? 0) - 1 + 4,
+      stop_times: (base['stop_times'] ?? 0) - 3 + 4 * 3,
+    });
+    const { rows } = await db.admin.query<{ gtfs_id: string; times: number[] }>(
+      `SELECT t.gtfs_id, array_agg(st.departure_s::int ORDER BY st.stop_sequence) AS times
+         FROM transit.trips t JOIN transit.stop_times st USING (feed_version_id, trip_id)
+        WHERE t.feed_version_id = $1 AND t.gtfs_id LIKE 'R2_WK_0805_S%'
+        GROUP BY t.gtfs_id ORDER BY 2`,
+      [version.id],
+    );
+    const at = (h: number, m: number) => h * 3600 + m * 60;
+    expect(rows).toEqual(
+      [at(8, 5), at(8, 15), at(8, 25), at(8, 30)].map((d) => ({
+        gtfs_id: `R2_WK_0805_S@${d}`,
+        times: [d, d + 300, d + 600],
+      })),
+    );
+
+    const broken =
+      'trip_id,start_time,end_time,headway_secs\nR2_WK_0805_S,08:00:00,09:00:00,0\nNO_SUCH_TRIP,08:00:00,09:00:00,600';
+    expect((await imported({ ...(await testvilleFiles()), 'frequencies.txt': broken })).errorMessage).toContain(
+      '2 frequencies rows reference unknown trips or have no valid headway',
+    );
+  });
+
   it('needs calendar.txt or calendar_dates.txt, but not both', async () => {
     const files = await testvilleFiles();
     const { 'calendar.txt': _calendar, 'calendar_dates.txt': _dates, ...neither } = files;
