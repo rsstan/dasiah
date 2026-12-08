@@ -3,7 +3,8 @@
 // city's resilient client (timeout, retries for the GET, one circuit breaker per city). With
 // minIntervalMs (the public demo server allows one request per second) requests of the city are
 // spaced at least that far apart, across all calculations.
-//   car_s = round(duration x CAR_TIME_FACTOR) + CAR_OVERHEAD_S, at least 60 s; null stays null.
+//   car_s = round(duration x CAR_TIME_FACTOR x traffic) + CAR_OVERHEAD_S, at least 60 s; null stays
+// null. traffic is the factor of the departure hour (car/traffic.ts), given per request.
 // If any chunk fails the whole result fails: a partial car map is never used.
 import { HttpClient, ServiceUnavailableError, withSpan, type Logger } from '@heatmap/common';
 import { encodePolyline } from './polyline.ts';
@@ -62,12 +63,17 @@ export class OsrmClient {
     return this.http.circuitState;
   }
 
-  /** Car seconds from `origin` to each destination (same order); null where OSRM finds no route. */
+  /**
+   * Car seconds from `origin` to each destination (same order); null where OSRM finds no route.
+   * `traffic` multiplies the free-flow times (1 = no congestion).
+   */
   async carTimes(
     origin: { lat: number; lon: number },
     destLat: Float64Array,
     destLon: Float64Array,
+    traffic = 1,
   ): Promise<(number | null)[]> {
+    const factor = this.factor * traffic;
     const count = destLat.length;
     const chunks: [number, number][] = [];
     for (let start = 0; start < count; start += this.chunkSize) {
@@ -86,7 +92,7 @@ export class OsrmClient {
         for (let i = from; i < to; i++) {
           const d = durations[i - from + 1];
           result[i] =
-            d === null || d === undefined ? null : Math.max(MIN_CAR_S, Math.round(d * this.factor) + this.overheadS);
+            d === null || d === undefined ? null : Math.max(MIN_CAR_S, Math.round(d * factor) + this.overheadS);
         }
       }
     };

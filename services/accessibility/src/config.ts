@@ -8,6 +8,7 @@ import {
   messagingConfigSchema,
   z,
 } from '@heatmap/common';
+import { DEFAULT_CAR_TRAFFIC, parseTrafficProfile } from './car/traffic.ts';
 
 const httpUrl = z.url({ protocol: /^https?$/ });
 
@@ -63,13 +64,27 @@ export const configSchema = baseConfigSchema
     OSRM_PARALLEL: z.coerce.number().int().min(1).default(4),
     /** Minimum gap between requests to an own OSRM server, per city. */
     OSRM_MIN_INTERVAL_MS: z.coerce.number().int().min(0).default(0),
-    /** car_s = round(duration x factor) + overhead (docs/05-algorithms.md#7). */
+    /** car_s = round(duration x factor x traffic(hour)) + overhead (docs/05-algorithms.md#7). */
     CAR_TIME_FACTOR: z.coerce.number().min(0.1).max(5).default(1),
-    CAR_OVERHEAD_S: z.coerce.number().int().min(0).default(0),
+    /** Walk to the car, parking search and walk from the parking place, seconds. */
+    CAR_OVERHEAD_S: z.coerce.number().int().min(0).default(300),
+    /** Traffic factor by departure hour, e.g. `0-7:1.0,7-10:1.7,...,22-24:1.0` (car/traffic.ts). */
+    CAR_TRAFFIC: z
+      .string()
+      .default(DEFAULT_CAR_TRAFFIC)
+      .transform((v, ctx) => {
+        try {
+          return parseTrafficProfile(v === '' ? DEFAULT_CAR_TRAFFIC : v);
+        } catch (error) {
+          ctx.addIssue({ code: 'custom', message: error instanceof Error ? error.message : String(error) });
+          return z.NEVER;
+        }
+      }),
     /** Bump when the method changes, so old cached maps are not reused (docs/05-algorithms.md#8). */
     // 2: one footpath after a trip, never two (RAPTOR fix of 2026-11-24).
     // 3: grids at H3 resolution 10 (docs/plan.md B.5b, 2026-12-07): maps at 9 are not reused.
-    ALGO_VERSION: z.coerce.number().int().min(1).default(4),
+    // 4: access stops by mode (B.5c). 5: car time with traffic by hour and parking (B.5e).
+    ALGO_VERSION: z.coerce.number().int().min(1).default(5),
     /** Bulkhead: calculations at once (default: CPU cores) and waiting in the queue. */
     MAX_PARALLEL_CALCS: z.coerce.number().int().min(1).default(availableParallelism()),
     MAX_QUEUED_CALCS: z.coerce

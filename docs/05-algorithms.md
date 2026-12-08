@@ -191,8 +191,29 @@ waiting, trip past midnight, unreachable stop, origin next to the destination.
   of at most 500 destinations (polyline-encoded coordinates keep the URL short), a few chunks in
   parallel, each behind timeout, retry and circuit breaker.
 - Destinations are fixed per city (cell centroids), so the encoded chunks are prepared once.
-- `car_s = round(duration x CAR_TIME_FACTOR) + CAR_OVERHEAD_S` (defaults 1.0 and 0). `null`
-  from OSRM stays `null`. Durations below 60 s are raised to 60 s so the ratio is defined.
+- `car_s = round(duration x CAR_TIME_FACTOR x traffic(hour)) + CAR_OVERHEAD_S`. `null` from
+  OSRM stays `null`. Durations below 60 s are raised to 60 s so the ratio is defined.
+  - OSRM answers free-flow times: no traffic, no parking, the car waiting at the door. Next to
+    them every trip on foot and by transit looked two to five times slower, even by metro
+    (decision 2026-12-08, docs/plan.md B.5e).
+  - `traffic(hour)`: factor of the departure hour (the middle of the window), configured as
+    `CAR_TRAFFIC` (`services/accessibility/src/car/traffic.ts`). Default for Warsaw, from the
+    TomTom Traffic Index 2025 (congestion level = extra travel time over free flow): morning
+    rush hour 72.3 % -> 1.7 from 07 to 10; evening rush hour 1.8 from 15 to 19 (an assumption:
+    slightly above the morning, TomTom's evening figure was not used); the average over the whole week is 51.3 % including nights and
+    weekends, so working-day daytime is higher -> 1.5 from 10 to 15; shoulders 06 to 07 and 19
+    to 22 -> 1.3; night 22 to 06 -> 1.0. The values are rounded estimates, not measurements
+    per hour; one profile is used for every day of the week (maps default to a working day).
+    Cross-check against absolute times: on dasiah.app OSRM drives about 41 km/h in Warsaw
+    (median over cells 8-12 km from three origins, road length 1.3 x straight line), so 10 km
+    take about 14.5 min; TomTom gives 24 min 23 s on average and 27 min 31 s in the morning
+    rush hour, i.e. 1.7 and 1.9 times OSRM. The default factors do not overstate traffic.
+  - `CAR_OVERHEAD_S` (default 300 s): walking to the car, searching for a parking place and
+    walking from it. Measured parking search in large city centres is about 2 min (GPS study,
+    Transportation Research Part A 183, 2024); about 3 min of walking at both ends complete it.
+    One value for the whole city; a larger one for the centre would need a zone layer.
+  - `CAR_TIME_FACTOR` (default 1.0) scales every car time, e.g. for a city whose OSRM speeds
+    are known to be too high.
 - If any chunk fails after retries the calculation fails; partial maps are not stored.
 
 ## 8. Ratio and class
@@ -201,7 +222,7 @@ Stored: `transit_s`, `car_s`, `has_stop`. Derived by `v_calculation_results`:
 `ratio = round(transit_s / car_s, 2)` and the legend class from `ratio_classes`. Changing
 thresholds, the walking model, K, the horizon, the car factors or the grid resolution requires
 bumping `ALGO_VERSION` (3 since the grid moved to resolution 10, 4 since access stops depend on
-the mode).
+the mode, 5 since the car time includes traffic and parking).
 
 ## 9. Caching and clean-up
 

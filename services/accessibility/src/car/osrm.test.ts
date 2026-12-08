@@ -68,6 +68,12 @@ describe('OsrmClient', () => {
       overheadS: 120,
     }).carTimes(origin, lat2, lon2);
     expect(Math.abs((tuned[0] ?? 0) - (Math.round(base * 1.5) + 120))).toBeLessThanOrEqual(1);
+    // The traffic of the departure hour multiplies the configured factor; the overhead is added once.
+    const rush = await new OsrmClient('vno', stub.url, captureLogger().logger, {
+      factor: 1.5,
+      overheadS: 120,
+    }).carTimes(origin, lat2, lon2, 1.8);
+    expect(Math.abs((rush[0] ?? 0) - (Math.round(base * 1.5 * 1.8) + 120))).toBeLessThanOrEqual(1);
   });
 
   it('fails the whole result when OSRM fails, and opens its breaker', async () => {

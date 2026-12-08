@@ -20,6 +20,7 @@ import {
 import { cellToLatLng, latLngToCell } from 'h3-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createService, type Service } from '../app.ts';
+import { trafficFactor } from '../car/traffic.ts';
 import { loadServiceConfig } from '../config.ts';
 import { startOsrmStub, stubDuration, type OsrmStub } from '../test-support/osrm-stub.ts';
 import { startTransitStub, type TransitStub } from '../test-support/transit-stub.ts';
@@ -248,7 +249,12 @@ describe('a map of testville', () => {
         class: string;
       };
       expect(got.transitS, cell.h3).toBe(transit);
-      const car = Math.max(60, Math.round(stubDuration(origin, cell)));
+      // Rush-hour traffic of the departure and the parking overhead of the configuration.
+      const { CAR_TRAFFIC, CAR_OVERHEAD_S } = service.ctx.config;
+      const car = Math.max(
+        60,
+        Math.round(stubDuration(origin, cell) * trafficFactor(CAR_TRAFFIC, departure)) + CAR_OVERHEAD_S,
+      );
       expect(Math.abs((got.carS ?? 0) - car), cell.h3).toBeLessThanOrEqual(1);
       const expectedClass = !hasStop
         ? 'no_transit'
