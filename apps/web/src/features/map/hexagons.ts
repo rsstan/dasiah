@@ -4,6 +4,7 @@
 // most common special class of its children.
 import { cellToBoundary, cellToParent, getResolution } from 'h3-js';
 import type { CellResult, LegendClass, LegendClassCode } from '../../models/types.ts';
+import { classify } from './display.ts';
 
 export interface MapCell {
   h3: string;
@@ -26,13 +27,7 @@ export function median(values: readonly number[]): number | null {
     : ((sorted[mid - 1] as number) + (sorted[mid] as number)) / 2;
 }
 
-/** Legend class of a ratio: minRatio inclusive, maxRatio exclusive (null = unbounded). */
-export function classify(ratio: number, legend: readonly LegendClass[]): LegendClassCode {
-  const hit = legend.find(
-    (c) => c.minRatio !== null && ratio >= c.minRatio && (c.maxRatio === null || ratio < c.maxRatio),
-  );
-  return hit?.code ?? 'very_poor';
-}
+export { classify } from './display.ts';
 
 export function aggregate(cells: readonly CellResult[], resolution: number, legend: readonly LegendClass[]): MapCell[] {
   if (cells.length === 0) {

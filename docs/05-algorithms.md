@@ -219,9 +219,24 @@ waiting, trip past midnight, unreachable stop, origin next to the destination.
 ## 8. Ratio and class
 
 Stored: `transit_s`, `car_s`, `has_stop`. Derived by `v_calculation_results`:
-`ratio = round(transit_s / car_s, 2)` and the legend class from `ratio_classes`. Changing
-thresholds, the walking model, K, the horizon, the car factors or the grid resolution requires
-bumping `ALGO_VERSION` (3 since the grid moved to resolution 10, 4 since access stops depend on
+`ratio = round(transit_s / car_s, 2)` and the legend class from `ratio_classes`.
+
+| Class | Ratio | Label |
+| --- | --- | --- |
+| excellent | below 1.0 | Transit faster than a car |
+| good | 1.0 to 1.3 | About as fast as a car |
+| fair | 1.3 to 1.7 | Noticeably slower |
+| poor | 1.7 to 2.5 | About twice as slow |
+| very_poor | 2.5 and more | Two and a half times slower or worse |
+
+The thresholds were 1.2 / 1.6 / 2 / 3 until the car time included traffic and parking; then most
+of a daytime map was dark green (Dworzec Centralny, weekday: 48 % at 08:00), although transit
+was 20 to 35 % slower than the car there. With the thresholds above the same maps spread over the
+classes: 08:00 excellent 12 %, good 57 %, fair 30 %; 12:00 5 %, 36 %, 51 %; 23:00 mostly poor
+(decision 2026-12-08). Classes are derived, so stored maps follow a threshold change at once;
+the Redis keys of the legend and of results carry a version (`LEGEND_VERSION` in
+`services/accessibility/src/http/routes.ts`) that changes with the thresholds. Changing the walking model, K, the horizon, the car factors or the grid
+resolution changes the stored times and requires bumping `ALGO_VERSION` (3 since the grid moved to resolution 10, 4 since access stops depend on
 the mode, 5 since the car time includes traffic and parking).
 
 ## 9. Caching and clean-up

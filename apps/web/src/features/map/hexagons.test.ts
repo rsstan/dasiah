@@ -2,7 +2,7 @@ import { cellToChildren, cellToParent, latLngToCell } from 'h3-js';
 import { describe, expect, it } from 'vitest';
 import type { CellResult } from '../../models/types.ts';
 import { LEGEND } from '../../shared/test-support.ts';
-import { formatDuration, resolutionForZoom } from './display.ts';
+import { formatDuration, resolutionForZoom, withLegend } from './display.ts';
 import { aggregate, classify, median, toFeatureCollection } from './hexagons.ts';
 
 const parent = cellToParent(latLngToCell(54.687, 25.28, 9), 8);
@@ -24,12 +24,27 @@ describe('zoom levels', () => {
   });
 });
 
+describe('withLegend', () => {
+  it('classifies cells with a ratio by the current legend and keeps the special classes', () => {
+    const results = {
+      calculationId: 'x',
+      resolution: 10,
+      cells: [
+        { h3: 'a', transitS: 1150, carS: 1000, ratio: 1.15, class: 'excellent' as const }, // cached under 1.2
+        { h3: 'b', transitS: null, carS: 1000, ratio: null, class: 'unreachable' as const },
+      ],
+    };
+    expect(withLegend(results, LEGEND).cells.map((c) => c.class)).toEqual(['good', 'unreachable']);
+    expect(withLegend(results, [])).toBe(results); // legend not loaded yet
+  });
+});
+
 describe('classify', () => {
   it('uses inclusive lower and exclusive upper bounds', () => {
-    expect(classify(1.19, LEGEND)).toBe('excellent');
-    expect(classify(1.2, LEGEND)).toBe('good');
-    expect(classify(2.99, LEGEND)).toBe('poor');
-    expect(classify(3, LEGEND)).toBe('very_poor');
+    expect(classify(0.99, LEGEND)).toBe('excellent');
+    expect(classify(1, LEGEND)).toBe('good');
+    expect(classify(2.49, LEGEND)).toBe('poor');
+    expect(classify(2.5, LEGEND)).toBe('very_poor');
     expect(classify(40, LEGEND)).toBe('very_poor');
   });
 });
@@ -49,7 +64,7 @@ describe('aggregate', () => {
       cell(children[4] as string, 1300, 1000, 'no_transit'), // 1.30
     ];
     expect(aggregate(cells, 8, LEGEND)).toEqual([
-      { h3: parent, ratio: 1.4, class: 'good', transitS: 1400, carS: 1000, count: 5 },
+      { h3: parent, ratio: 1.4, class: 'fair', transitS: 1400, carS: 1000, count: 5 },
     ]);
   });
 
@@ -65,7 +80,7 @@ describe('aggregate', () => {
 
 describe('features', () => {
   it('builds closed [lon, lat] rings coloured by class', () => {
-    const fc = toFeatureCollection(aggregate([cell(children[0] as string, 600, 600)], 9, LEGEND), LEGEND);
+    const fc = toFeatureCollection(aggregate([cell(children[0] as string, 500, 600)], 9, LEGEND), LEGEND); // 0.83
     const ring = fc.features[0]?.geometry.coordinates[0] ?? [];
     expect(ring.length).toBe(7);
     expect(ring[0]).toEqual(ring[6]);

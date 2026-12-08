@@ -181,8 +181,8 @@ SELECT calculation_id AS cid FROM accessibility.calculations \gset
 SELECT pg_temp.must_fail($q$INSERT INTO accessibility.calculations (feed_version_id, origin_h3, service_date, departure_s, algo_version, expires_at)
   VALUES (102, '8a1f53c9a437fff', '2026-01-13', 28800, 1, now() + interval '1 day')$q$, 'same calculation twice (single-flight)');
 INSERT INTO accessibility.calculation_results (calculation_id, h3_index, transit_s, car_s, has_stop) VALUES
-  (:'cid', '891f53c9a43ffff', 1100, 1000, true),   -- 1.10 excellent
-  (:'cid', '891f53c9a47ffff', 1200, 1000, true),   -- 1.20 good (boundary belongs to the upper class)
+  (:'cid', '891f53c9a43ffff',  900, 1000, true),   -- 0.90 excellent
+  (:'cid', '891f53c9a47ffff', 1000, 1000, true),   -- 1.00 good (boundary belongs to the upper class)
   (:'cid', '891f53c9a4bffff', 9000, 1000, true),   -- 9.00 very_poor
   (:'cid', '891f53c9a4fffff', NULL, 1000, true),   -- unreachable
   (:'cid', '891f53c9a53ffff', NULL, 1000, false);  -- no_transit

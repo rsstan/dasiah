@@ -21,6 +21,7 @@ import { cellToLatLng, latLngToCell } from 'h3-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createService, type Service } from '../app.ts';
 import { trafficFactor } from '../car/traffic.ts';
+import { LEGEND_VERSION } from '../http/routes.ts';
 import { loadServiceConfig } from '../config.ts';
 import { startOsrmStub, stubDuration, type OsrmStub } from '../test-support/osrm-stub.ts';
 import { startTransitStub, type TransitStub } from '../test-support/transit-stub.ts';
@@ -125,7 +126,7 @@ describe('legend', () => {
       'unreachable',
       'no_transit',
     ]);
-    expect(res.json().items[0]).toMatchObject({ minRatio: 0, maxRatio: 1.2, color: '#1a9850' });
+    expect(res.json().items[0]).toMatchObject({ minRatio: 0, maxRatio: 1, color: '#1a9850' });
   });
 
   it('is answered from the Redis cache the next time', async () => {
@@ -170,7 +171,7 @@ describe('a map of testville', () => {
       const again = await call('GET', `/calculations/${id}/results`, '/calculations/{id}/results');
       return (await cacheCount('results', 'hit')) > hits && JSON.stringify(again.json()) === JSON.stringify(body);
     });
-    const ttl = Number(await redisTtl(`accessibility:results:${id}`));
+    const ttl = Number(await redisTtl(`accessibility:results:${LEGEND_VERSION}:${id}`));
     expect(ttl).toBeGreaterThan(80_000);
     expect(ttl).toBeLessThanOrEqual(86_400);
 
@@ -229,7 +230,7 @@ describe('a map of testville', () => {
     expect(actual.size).toBe(access.length);
 
     const legend = (ratio: number) =>
-      ratio < 1.2 ? 'excellent' : ratio < 1.6 ? 'good' : ratio < 2 ? 'fair' : ratio < 3 ? 'poor' : 'very_poor';
+      ratio < 1 ? 'excellent' : ratio < 1.3 ? 'good' : ratio < 1.7 ? 'fair' : ratio < 2.5 ? 'poor' : 'very_poor';
     const seen = new Set<string>();
     for (const cell of access) {
       const viaStops = Math.min(

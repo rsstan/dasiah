@@ -99,7 +99,7 @@ export function HomePage() {
           </li>
           <li>
             <strong>Read the map</strong>
-            <span className="swatch-row" aria-label="From as fast as a car to three times slower">
+            <span className="swatch-row" aria-label="From faster than a car to two and a half times slower">
               {swatches.map((c) => (
                 // Colour from the API (legend), like the map legend: the one kind of inline style used.
                 <span key={c.code} className="swatch-chip" style={{ background: c.color }} title={c.label} />

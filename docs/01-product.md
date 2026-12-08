@@ -6,7 +6,8 @@
 2. The service computes, from that address to every hexagon of the city, the travel time by
    public transport and by car.
 3. The map shows each hexagon coloured by `ratio = t_transit / t_car`: green where transit is
-   about as fast as a car, red where the car is much faster, grey where there is no stop nearby.
+   faster than or about as fast as a car (dark green: faster), red where the car is much faster,
+   grey where there is no stop nearby.
 4. Clicking a hexagon shows both times and the ratio. Zooming out merges hexagons into larger ones.
 5. A registered user can save addresses (home, work) and sees a history of maps.
 

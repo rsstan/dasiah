@@ -193,6 +193,8 @@ RabbitMQ, tracing (Jaeger). Open points below; minimum first.
       Done when: the metro of Warsaw runs all day in the imported feed; a map from Dworzec Centralny reaches Kabaty in about the metro time; every test passes.
 - [x] B.5e Realistic car time (decision 2026-12-08): OSRM free-flow times are multiplied by a traffic factor of the departure hour (`CAR_TRAFFIC`, default from the TomTom Traffic Index of Warsaw 2025) and 5 minutes for parking and walking are added (`CAR_OVERHEAD_S`); `ALGO_VERSION` 5.
       Done when: a map from Dworzec Centralny at 08:00 shows metro areas about as fast as the car; the same map at 23:00 keeps free-flow car times; the class distribution is compared before and after; every test passes.
+- [ ] B.5f Legend thresholds (decision 2026-12-08): dark green only where transit beats the car; classes below 1.0, 1.0-1.3, 1.3-1.7, 1.7-2.5, 2.5 and more (were 1.2 / 1.6 / 2 / 3, under which most of a daytime map was dark green); cached legends and results in Redis and in the browser follow the change.
+      Done when: on dasiah.app the maps from Dworzec Centralny at 08:00, 12:00 and 23:00 spread over the classes as estimated (08:00 mostly good and fair, 23:00 mostly poor); a map opened before the deployment shows the new classes; every test passes.
 - [ ] B.11 Code quality analysis: SonarQube Cloud (free for public repositories, sign-in with GitHub) as a gate in CI.
       Done when: the quality gate is green and required for the deployment.
 - [ ] B.12 Documentation `specs/backend.md`: how to run, where each criterion is implemented, architecture and layers, SOLID, API, errors and status codes, logging, monitoring, deployment, security; requirements matrix.

@@ -7,6 +7,7 @@ import { useLocation } from 'react-router';
 import type { HistoryEntry } from '../history/index.ts';
 import type { City, LegendClass } from '../../models/types.ts';
 import { useCalculation, type CalculationState } from './api/useCalculation.ts';
+import { withLegend } from './display.ts';
 import { readUrlState, type Origin } from './urlState.ts';
 
 export interface Departure {
@@ -63,7 +64,12 @@ export function MapStateProvider({ city, legend, children }: Props) {
   });
   const [origin, setOrigin] = useState<Origin | undefined>(initial.origin);
   const [departure, setDeparture] = useState<Departure>({ date: initial.date ?? '', time: initial.time ?? '08:00' });
-  const { state: calculation, run } = useCalculation();
+  const { state: computed, run } = useCalculation();
+  // Classes follow the legend shown, even for results the browser cached under an older one.
+  const calculation = useMemo<CalculationState>(
+    () => (computed.kind === 'done' ? { ...computed, results: withLegend(computed.results, legend) } : computed),
+    [computed, legend],
+  );
 
   const compute = useCallback(
     (point: Origin | undefined, dep: Departure, open?: string) => {
