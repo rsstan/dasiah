@@ -27,4 +27,11 @@ describe('URL state', () => {
     });
     expect(toSearch({})).toBe('');
   });
+
+  it('keeps the gradient view and leaves the default hexagon view out', () => {
+    expect(toSearch({ city: 'waw', view: 'gradient' })).toBe('?city=waw&view=gradient');
+    expect(toSearch({ city: 'waw', view: 'hexagons' })).toBe('?city=waw');
+    expect(readUrlState('?city=waw&view=gradient').view).toBe('gradient');
+    expect(readUrlState('?city=waw&view=other').view).toBeUndefined();
+  });
 });

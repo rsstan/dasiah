@@ -8,12 +8,13 @@ import { useSearchMirror } from '../shared/lib/useSearchMirror.ts';
 import { Button, TextField } from '../shared/ui/index.ts';
 
 export function MapPage() {
-  const { city, legend, origin, departure, calculation, pick, changeDeparture, retry } = useMapState();
+  const { city, legend, origin, departure, calculation, view, changeView, pick, changeDeparture, retry } =
+    useMapState();
   const auth = useSession();
   const signedIn = auth.kind === 'signed-in';
   const places = usePlaces(signedIn);
 
-  useSearchMirror(toSearch({ origin, date: departure.date, time: departure.time }));
+  useSearchMirror(toSearch({ origin, date: departure.date, time: departure.time, view }));
 
   const showPlace = (p: SavedPlace) =>
     pick({ lat: p.location.lat, lon: p.location.lon, label: p.label, address: p.addressText });
@@ -63,7 +64,7 @@ export function MapPage() {
         </fieldset>
       )}
       <Status state={calculation} onRetry={retry} />
-      <Legend classes={legend} />
+      <Legend classes={legend} view={view} onViewChange={changeView} />
       {calculation.kind === 'done' && <ClassChart results={calculation.results} legend={legend} />}
     </>
   );

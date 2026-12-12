@@ -267,8 +267,21 @@ the mode, 5 since the car time includes traffic and parking).
   its children that have a value and is classified with the legend (`minRatio` inclusive,
   `maxRatio` exclusive); if no child has a ratio it takes the most frequent special class
   (`unreachable` or `no_transit`), ties broken by legend order.
-- Smoothed look: faint white outline, opacity falling from 0.72 at zoom 9 to 0.5 at zoom 15; a
-  canvas-interpolated layer is an optional later improvement.
+- Smoothed look: faint white outline, opacity falling from 0.72 at zoom 9 to 0.5 at zoom 15.
+- Gradient view (switch in the legend, `view=gradient` in the query string): the same result
+  cells drawn as a smooth heatmap, without a new calculation (`apps/web/src/features/map/gradient.ts`,
+  in its own Web Worker). The resolution-10 cells are written at the pixel of their centre on a
+  grid of 1024 px (longer side) spaced evenly in Web Mercator over the city's bounds, and
+  smoothed by normalised convolution: the blurred sum of `ln(ratio)` divided by the blurred count
+  of cells with a ratio (three box blurs, close to a Gaussian with sigma 150 m). So cells without
+  a ratio do not pull the colour, and 0.8 and 1.25 are equally far from 1. The colour comes from a
+  continuous scale through the legend colours, each placed in the middle of its class (an open
+  class at 1.15 times its lower bound), so a value inside a class keeps the class colour and only
+  changes it smoothly near a boundary. Areas whose cells have no ratio are drawn in light grey,
+  mixed in by their share; the image fades out where the grid ends. It is a MapLibre `image`
+  source below the cells; the cells stay as a transparent layer, so a click still opens the popup
+  with the exact times of the cell under the pointer. For all of Warsaw (37 300 cells) the image
+  takes about 0.6 s in the worker.
 - Clicking a cell opens a popup with both times, the ratio and, for merged cells, how many cells
   the median covers; clicking outside the cells (or "Start here") picks a new start point.
 - Every city has its route `/cities/<code>` (the home page `/` lists the cities of the instance,

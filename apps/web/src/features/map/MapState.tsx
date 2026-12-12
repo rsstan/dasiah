@@ -8,7 +8,7 @@ import type { HistoryEntry } from '../history/index.ts';
 import type { City, LegendClass } from '../../models/types.ts';
 import { useCalculation, type CalculationState } from './api/useCalculation.ts';
 import { withLegend } from './display.ts';
-import { readUrlState, type Origin } from './urlState.ts';
+import { readUrlState, type MapViewMode, type Origin } from './urlState.ts';
 
 export interface Departure {
   date: string;
@@ -27,6 +27,9 @@ export interface MapState {
   origin: Origin | undefined;
   departure: Departure;
   calculation: CalculationState;
+  /** Hexagons or the smooth gradient; switching does not compute anything. */
+  view: MapViewMode;
+  changeView(view: MapViewMode): void;
   /** New start point in this city; computes the map. */
   pick(point: Origin): void;
   changeDeparture(departure: Departure): void;
@@ -52,18 +55,21 @@ interface Props {
 export function MapStateProvider({ city, legend, children }: Props) {
   const location = useLocation();
   // Read once: the provider is created per city (keyed by its code).
-  const [initial] = useState<{ origin?: Origin; date?: string; time?: string; open?: string }>(() => {
-    const handed = (location.state ?? {}) as CityNavigationState;
-    const fromUrl = readUrlState(location.search);
-    if (handed.history !== undefined) {
-      // The history page puts the centre of the start cell into the address.
-      const origin = fromUrl.origin && { ...fromUrl.origin, label: 'Start point from history' };
-      return { origin, open: handed.history.calculationId };
-    }
-    return { origin: handed.origin ?? fromUrl.origin, date: fromUrl.date, time: fromUrl.time };
-  });
+  const [initial] = useState<{ origin?: Origin; date?: string; time?: string; open?: string; view?: MapViewMode }>(
+    () => {
+      const handed = (location.state ?? {}) as CityNavigationState;
+      const fromUrl = readUrlState(location.search);
+      if (handed.history !== undefined) {
+        // The history page puts the centre of the start cell into the address.
+        const origin = fromUrl.origin && { ...fromUrl.origin, label: 'Start point from history' };
+        return { origin, open: handed.history.calculationId, view: fromUrl.view };
+      }
+      return { origin: handed.origin ?? fromUrl.origin, date: fromUrl.date, time: fromUrl.time, view: fromUrl.view };
+    },
+  );
   const [origin, setOrigin] = useState<Origin | undefined>(initial.origin);
   const [departure, setDeparture] = useState<Departure>({ date: initial.date ?? '', time: initial.time ?? '08:00' });
+  const [view, changeView] = useState<MapViewMode>(initial.view ?? 'hexagons');
   const { state: computed, run } = useCalculation();
   // Classes follow the legend shown, even for results the browser cached under an older one.
   const calculation = useMemo<CalculationState>(
@@ -121,8 +127,8 @@ export function MapStateProvider({ city, legend, children }: Props) {
   const retry = useCallback(() => compute(origin, departure), [compute, origin, departure]);
 
   const value = useMemo<MapState>(
-    () => ({ city, legend, origin, departure, calculation, pick, changeDeparture, retry }),
-    [city, legend, origin, departure, calculation, pick, changeDeparture, retry],
+    () => ({ city, legend, origin, departure, calculation, view, changeView, pick, changeDeparture, retry }),
+    [city, legend, origin, departure, calculation, view, pick, changeDeparture, retry],
   );
   return <MapStateContext value={value}>{children}</MapStateContext>;
 }

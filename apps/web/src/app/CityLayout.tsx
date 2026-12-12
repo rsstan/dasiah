@@ -23,7 +23,7 @@ export function CityLayout() {
 }
 
 function Workspace() {
-  const { city, legend, origin, calculation, pick } = useMapState();
+  const { city, legend, origin, calculation, view, pick } = useMapState();
   /** Phones only: the panel folded down to its header and status, the map takes the screen. */
   const [mapOnly, setMapOnly] = useState(false);
   // Stable, so the memoised map does not re-render when only the panel changes.
@@ -61,6 +61,7 @@ function Workspace() {
             legend={legend}
             origin={origin}
             onPick={onPick}
+            view={view}
           />
         </Suspense>
       </main>
