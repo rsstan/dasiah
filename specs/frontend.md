@@ -253,12 +253,18 @@ Details and measurements: [docs/evidence/frontend-performance.md](../docs/eviden
 - **Code splitting:** lazy pages and a lazy map engine (above); h3-js is not in the start chunk.
   The first visit of `/`, `/sign-in` or `/places` loads about 125 kB of JavaScript (gzip), none of
   it MapLibre (checked by an end-to-end test).
-- **Web Worker:** the polygons of the cells and their merging when zoomed out are prepared in
+- **Web Worker:** the polygons of the cells and their merging for the overview are prepared in
   [hexagons.worker.ts](../apps/web/src/features/map/hexagons.worker.ts) by
   [useHexagons](../apps/web/src/features/map/useHexagons.ts): one worker per map, results kept per
   resolution, stale answers dropped, main-thread fallback where workers are missing or fail. With
-  5 333 cells and a four times slower CPU the median blocking time while a map is drawn drops
+  5 333 cells (measured at resolution 9, before the grid moved to 10) and a four times slower CPU the median blocking time while a map is drawn drops
   from 380 to 161 ms, and from 73 to 9 ms when zooming out.
+- **Second worker for the gradient view:** the smooth heatmap
+  ([gradient.ts](../apps/web/src/features/map/gradient.ts)) is built in
+  [gradient.worker.ts](../apps/web/src/features/map/gradient.worker.ts) by
+  [useGradient](../apps/web/src/features/map/useGradient.ts), only when the gradient view is on;
+  the pixel buffer is transferred, not copied. All of Warsaw (37 300 cells, 982 × 1024 px) takes
+  about 0.6 s there, off the main thread.
 - **Memoisation:** `MapView` and `Legend` are memoised and the map gets a stable callback, so the
   map does not re-render with every change of the panel. Small lists are not memoised.
 - **Lighthouse** (`scripts/lighthouse.sh`): home and sign-in 99–100 on desktop and mobile, the
@@ -347,8 +353,10 @@ Orange pages need a signed-in user; without one the guard opens sign-in and retu
 Main flows:
 
 1. **Look at a map (anonymous).** Home → a city → type an address and pick a suggestion (or click
-   the map) → the cells appear; zoom out merges them; a click on a cell shows both times and the
-   ratio; the address bar now holds a link to this map.
+   the map) → the cells appear, merged into resolution 9 while the whole city is in view; zooming in shows
+   the computed cells; a click on a cell shows both times and the
+   ratio; "Gradient" in the legend shows the same map as a smooth heatmap (and "Hexagons" brings
+   the cells back); the address bar now holds a link to this map, view included.
 2. **Save a place.** Sign in (from the menu; the page returns to the city) → "Save this start
    point" → kind and name → it appears as a quick pick in the city and on the places page.
 3. **Come back later.** Places → a place opens its city with that start point; History → an
@@ -467,7 +475,8 @@ POST /api/v1/places
   panel and the menus wrap.
 - **Inline styles, the justified exceptions:** the colour swatches of the legend (map legend and
   home page) take their colour from the API (`GET /legend`), so a fixed class cannot describe
-  them; the map's cursor is set through MapLibre's API on its canvas. Nothing else uses inline
+  them, and so do the stops of the continuous scale in the gradient view, whose ticks are placed
+  by the number of classes; the map's cursor is set through MapLibre's API on its canvas. Nothing else uses inline
   styles (the class chart colours its bars with SVG `fill` attributes). `index.html` has one
   inline script: it sets the theme before the first paint.
 - **Accessibility basics:** labels tied to every field, errors announced, `aria-current` in the
@@ -511,7 +520,7 @@ POST /api/v1/places
 
 | Kind | What | Where |
 | --- | --- | --- |
-| Unit | ESLint boundary rule, theme (system, choice, storage), class shares, hexagon worker hook (cache, stale answers, fallback), API client and polling, session (refresh once, no overlapping refreshes), hexagon merging and legend classes, URL state, validation rules, sorting, error policy and query cache, logger | `*.test.ts` next to the code |
+| Unit | ESLint boundary rule, theme (system, choice, storage), class shares, hexagon worker hook (cache, stale answers, fallback), API client and polling, session (refresh once, no overlapping refreshes), hexagon merging and legend classes, gradient image (colour scale, smoothing, empty cells), URL state (including the view), validation rules, sorting, error policy and query cache, logger | `*.test.ts` next to the code |
 | Component (Testing Library, jsdom) | address search with the keyboard (combobox), page title and focus, sign-in/registration form, places list (sort, filter, delete dialog, rename conflict), route guards (session check, sign-in and return, 403, 404), home page, error boundaries | `*.test.tsx`; helpers in [shared/test/render.tsx](../apps/web/src/shared/test/render.tsx) |
 | End to end (Playwright) | map, account, admin, routes and navigation, accessibility (axe on every page in both themes, keyboard-only flow), performance (main-thread blocking with and without the worker; no map engine on sign-in and places) against the full stack | [tests/e2e/](../tests/e2e/) |
 

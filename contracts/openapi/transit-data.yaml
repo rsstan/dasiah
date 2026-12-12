@@ -310,7 +310,7 @@ paths:
                 name: Vilnius,
                 countryCode: LT,
                 timezone: Europe/Vilnius,
-                h3Resolution: 9,
+                h3Resolution: 10,
                 boundary:
                   {
                     type: Polygon,
@@ -651,7 +651,8 @@ components:
           type: integer
           minimum: 7
           maximum: 10
-          default: 9
+          default: 10
+          description: H3 resolution of the grid; 10 = cells with an edge of about 76 m (about 0.015 km²).
         boundary:
           $ref: '#/components/schemas/GeoJsonArea'
       additionalProperties: false

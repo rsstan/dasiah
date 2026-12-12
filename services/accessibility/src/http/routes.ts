@@ -23,6 +23,12 @@ function requireAdmin(): void {
 export const LEGEND_CACHE = { name: 'legend', ttlS: 3_600 } as const;
 /** The cells of a finished map (about 5 000; the heaviest read of the service). */
 export const RESULTS_CACHE = { name: 'results', ttlS: 86_400 } as const;
+/**
+ * Part of the cache keys of the legend and of results: they carry the classes derived from the
+ * thresholds (db/seed/reference/accessibility.sql), which must not outlive a change of them.
+ * Bump it with the thresholds.
+ */
+export const LEGEND_VERSION = 'v2';
 
 const toNumber = (v: string | null): number | null => (v === null ? null : Number(v));
 
@@ -32,7 +38,7 @@ export async function registerRoutes(
   calculations: CalculationService,
 ): Promise<void> {
   app.get('/legend', { schema: contract('get', '/legend') }, async (_req, reply) => {
-    const items = await ctx.cache.getOrLoad(LEGEND_CACHE, 'all', async () =>
+    const items = await ctx.cache.getOrLoad(LEGEND_CACHE, `${LEGEND_VERSION}:all`, async () =>
       (await findLegend(ctx.db)).map((r) => ({
         code: r.code,
         label: r.label,
@@ -78,7 +84,7 @@ export async function registerRoutes(
     }
     // A finished map never changes: kept until the calculation expires (purged then).
     const ttlS = Math.min(86_400, (Date.parse(calculation.expiresAt) - Date.now()) / 1000);
-    const body = await ctx.cache.getOrLoad({ ...RESULTS_CACHE, ttlS }, id, async () => {
+    const body = await ctx.cache.getOrLoad({ ...RESULTS_CACHE, ttlS }, `${LEGEND_VERSION}:${id}`, async () => {
       const rows = await findResults(ctx.db, id);
       const snapshot = ctx.timetables.current(calculation.cityCode);
       return JSON.stringify({

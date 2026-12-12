@@ -116,7 +116,7 @@ beforeAll(async () => {
       ],
     ] as [number, number][][],
   };
-  await transaction(transit.ctx.db, (trx) => replaceGrid(trx, 1, JSON.stringify(square), gridCells(square, 9)));
+  await transaction(transit.ctx.db, (trx) => replaceGrid(trx, 1, JSON.stringify(square), gridCells(square, 10)));
 
   accessibility = await createAccessibility(
     accessibilityConfig({

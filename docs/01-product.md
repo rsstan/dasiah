@@ -6,7 +6,8 @@
 2. The service computes, from that address to every hexagon of the city, the travel time by
    public transport and by car.
 3. The map shows each hexagon coloured by `ratio = t_transit / t_car`: green where transit is
-   about as fast as a car, red where the car is much faster, grey where there is no stop nearby.
+   faster than or about as fast as a car (dark green: faster), red where the car is much faster,
+   grey where there is no stop nearby.
 4. Clicking a hexagon shows both times and the ratio. Zooming out merges hexagons into larger ones.
 5. A registered user can save addresses (home, work) and sees a history of maps.
 
@@ -48,7 +49,7 @@ search, native mobile apps, step-free routing.
 | --- | --- |
 | GTFS | Open format for public transport timetables (zip of CSV files) |
 | Feed version | One downloaded GTFS archive, identified by its SHA-256 |
-| H3 cell | Hexagon of Uber's H3 grid; resolution 9 (edge about 200 m) for the map, 10 for the origin |
+| H3 cell | Hexagon of Uber's H3 grid; resolution 10 (edge about 76 m) for the map and the origin; shown merged into resolution 9 in the overview of the whole city |
 | RAPTOR | Round-based public transit routing algorithm; one run gives arrival times at all stops |
 | OSRM | Open Source Routing Machine; its `table` service returns one-to-many driving times |
 | Ratio | `t_transit / t_car` for a destination cell |

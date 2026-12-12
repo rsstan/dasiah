@@ -204,6 +204,16 @@ export async function replaceGrid(
   return { removed: removed.length, added, total: cells.length };
 }
 
+/** The stored boundary of a city as GeoJSON (MultiPolygon), or undefined for an unknown city. */
+export async function findBoundary(db: Database, code: string): Promise<string | undefined> {
+  const rows = await db
+    .select({ geoJson: sql<string>`ST_AsGeoJSON(${cities.bounds})` })
+    .from(cities)
+    .where(eq(cities.code, code))
+    .limit(1);
+  return rows[0]?.geoJson;
+}
+
 /** Feed versions of a city whose access stops depend on the grid. */
 export async function loadedFeedVersions(db: Database, cityId: number): Promise<number[]> {
   const rows = await db

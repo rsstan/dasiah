@@ -4,7 +4,7 @@ import { computeFrom, openWarsaw } from './support.ts';
 test.describe('map (anonymous)', () => {
   test('address search, heatmap, legend, cell popup, shareable URL', async ({ page }) => {
     await openWarsaw(page);
-    await expect(page.getByRole('region', { name: 'Legend' })).toContainText('Transit about as fast as a car');
+    await expect(page.getByRole('region', { name: 'Legend' })).toContainText('Transit faster than a car');
 
     await computeFrom(page, 'Central Station', /Central Station/);
     await expect(page).toHaveURL(/\/cities\/waw\?lat=52\.2002&lon=21\.0302/);

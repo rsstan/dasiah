@@ -137,6 +137,7 @@ export const STAGED_FILES = {
   'stop_times.txt': 'stop_times',
   'calendar.txt': 'calendar',
   'calendar_dates.txt': 'calendar_dates',
+  'frequencies.txt': 'frequencies',
 } as const;
 
 export type StagingTable = (typeof STAGED_FILES)[keyof typeof STAGED_FILES];

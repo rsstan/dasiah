@@ -21,6 +21,7 @@ import {
   type CalculationKey,
   type CalculationRecord,
 } from '../repositories/calculations.ts';
+import { trafficFactor } from '../car/traffic.ts';
 import { raptor } from '../raptor/raptor.ts';
 import { cellTimes, medianTimes } from './cells.ts';
 import { departures, normalise, type CalculationInput, type NormalisedRequest } from './request.ts';
@@ -225,7 +226,9 @@ export class CalculationService {
       });
     }
     const cells = snapshot.cells;
-    const carPromise = osrm.carTimes(req.origin, cells.lat, cells.lon).catch((error: unknown) => {
+    // Traffic of the middle of the departure window (the car departs once).
+    const traffic = trafficFactor(this.ctx.config.CAR_TRAFFIC, req.departureS + req.windowS / 2);
+    const carPromise = osrm.carTimes(req.origin, cells.lat, cells.lon, traffic).catch((error: unknown) => {
       // A map with wrong car times would mislead: the calculation fails instead (cached maps keep working).
       const retry = error instanceof ServiceUnavailableError ? error.retryAfterS : undefined;
       throw new ServiceUnavailableError(

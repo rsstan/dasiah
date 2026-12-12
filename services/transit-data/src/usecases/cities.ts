@@ -116,7 +116,7 @@ export async function createCity(ctx: AppContext, input: CreateCityInput): Promi
   if (!isTimeZone(input.timezone)) {
     throw new UnprocessableError(`${input.timezone} is not a time zone.`, { type: '/problems/unknown-time-zone' });
   }
-  const resolution = input.h3Resolution ?? 9;
+  const resolution = input.h3Resolution ?? 10;
   const boundary = input.boundary as GeoJsonArea;
   const max = ctx.config.MAX_GRID_CELLS;
   const tooMany = (count: number) =>

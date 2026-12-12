@@ -20,6 +20,8 @@ import {
 import { cellToLatLng, latLngToCell } from 'h3-js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createService, type Service } from '../app.ts';
+import { trafficFactor } from '../car/traffic.ts';
+import { LEGEND_VERSION } from '../http/routes.ts';
 import { loadServiceConfig } from '../config.ts';
 import { startOsrmStub, stubDuration, type OsrmStub } from '../test-support/osrm-stub.ts';
 import { startTransitStub, type TransitStub } from '../test-support/transit-stub.ts';
@@ -124,7 +126,7 @@ describe('legend', () => {
       'unreachable',
       'no_transit',
     ]);
-    expect(res.json().items[0]).toMatchObject({ minRatio: 0, maxRatio: 1.2, color: '#1a9850' });
+    expect(res.json().items[0]).toMatchObject({ minRatio: 0, maxRatio: 1, color: '#1a9850' });
   });
 
   it('is answered from the Redis cache the next time', async () => {
@@ -169,7 +171,7 @@ describe('a map of testville', () => {
       const again = await call('GET', `/calculations/${id}/results`, '/calculations/{id}/results');
       return (await cacheCount('results', 'hit')) > hits && JSON.stringify(again.json()) === JSON.stringify(body);
     });
-    const ttl = Number(await redisTtl(`accessibility:results:${id}`));
+    const ttl = Number(await redisTtl(`accessibility:results:${LEGEND_VERSION}:${id}`));
     expect(ttl).toBeGreaterThan(80_000);
     expect(ttl).toBeLessThanOrEqual(86_400);
 
@@ -228,7 +230,7 @@ describe('a map of testville', () => {
     expect(actual.size).toBe(access.length);
 
     const legend = (ratio: number) =>
-      ratio < 1.2 ? 'excellent' : ratio < 1.6 ? 'good' : ratio < 2 ? 'fair' : ratio < 3 ? 'poor' : 'very_poor';
+      ratio < 1 ? 'excellent' : ratio < 1.3 ? 'good' : ratio < 1.7 ? 'fair' : ratio < 2.5 ? 'poor' : 'very_poor';
     const seen = new Set<string>();
     for (const cell of access) {
       const viaStops = Math.min(
@@ -248,7 +250,12 @@ describe('a map of testville', () => {
         class: string;
       };
       expect(got.transitS, cell.h3).toBe(transit);
-      const car = Math.max(60, Math.round(stubDuration(origin, cell)));
+      // Rush-hour traffic of the departure and the parking overhead of the configuration.
+      const { CAR_TRAFFIC, CAR_OVERHEAD_S } = service.ctx.config;
+      const car = Math.max(
+        60,
+        Math.round(stubDuration(origin, cell) * trafficFactor(CAR_TRAFFIC, departure)) + CAR_OVERHEAD_S,
+      );
       expect(Math.abs((got.carS ?? 0) - car), cell.h3).toBeLessThanOrEqual(1);
       const expectedClass = !hasStop
         ? 'no_transit'
@@ -284,8 +291,9 @@ describe('a map of testville', () => {
     expect(statuses.filter((s) => s === 201)).toHaveLength(1);
     expect(statuses.every((s) => [200, 201, 202].includes(s))).toBe(true);
     expect(new Set(answers.map((r) => r.json().calculationId)).size).toBe(1);
-    const chunks = Math.ceil(answers[0]?.json().cellCount === null ? 2 : 1);
-    expect(osrm.requests - before).toBeLessThanOrEqual(2 * chunks);
+    // One map's worth of OSRM requests: the cells in chunks of OSRM_CHUNK_SIZE, asked once.
+    const cells = service.ctx.timetables.current('waw')?.cells.count ?? 0;
+    expect(osrm.requests - before).toBe(Math.ceil(cells / service.ctx.config.OSRM_CHUNK_SIZE));
     const { rows } = await db.admin.query<{ n: number }>(
       `SELECT count(*)::int AS n FROM accessibility.calculations WHERE departure_s = $1`,
       [t(8, 30)],

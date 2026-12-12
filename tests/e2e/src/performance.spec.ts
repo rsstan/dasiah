@@ -1,7 +1,8 @@
 /// <reference lib="dom" />
 // The map stays responsive while ~5 000 cells are prepared (docs/plan.md 8A.9). With
 // E2E_CPU_SLOWDOWN=4 the CPU is slowed down (as Lighthouse does for mobile); the basemap is empty. While the cells of a
-// map are prepared and drawn, and again after zooming out (cells merged into parents), the page
+// map are prepared and drawn, and again after zooming in (the overview at
+// resolution 9 replaced by the computed cells), the page
 // records its long tasks and the longest gap between two animation frames. The same run with the
 // hexagon worker disabled (the hook then prepares on the main thread, as before 8A.9) is the
 // baseline; results go to the test output and docs/evidence/frontend-performance.md.
@@ -64,7 +65,7 @@ async function sample(page: Page): Promise<Sample> {
 
 interface Run {
   compute: Sample;
-  zoomOut: Sample;
+  zoomIn: Sample;
   /** Paths of the scripts the page and its workers requested. */
   scripts: string[];
 }
@@ -111,20 +112,21 @@ async function measure(page: Page, withWorker: boolean): Promise<Run> {
   await expect(map).toHaveAttribute('data-cells', 'ready', { timeout: 60_000 });
   const compute = await sample(page);
 
-  // Zoom out below 10: resolution 7, every cell merged into its parent.
+  // The whole city is in view: the overview at resolution 9. Zooming in draws the computed cells.
+  await expect(map).toHaveAttribute('data-resolution', '9');
   await page.evaluate(() => window.__perf.reset());
   const box = await map.boundingBox();
   if (box === null) throw new Error('no map');
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   for (let i = 0; i < 4; i += 1) {
-    await page.mouse.wheel(0, 400);
+    await page.mouse.wheel(0, -400);
     await page.waitForTimeout(150);
   }
-  await expect(map).toHaveAttribute('data-resolution', '7');
+  await expect(map).toHaveAttribute('data-resolution', '10');
   await expect(map).toHaveAttribute('data-cells', 'ready', { timeout: 60_000 });
-  const zoomOut = await sample(page);
+  const zoomIn = await sample(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 });
-  return { compute, zoomOut, scripts };
+  return { compute, zoomIn, scripts };
 }
 
 test.describe('map performance', () => {
@@ -140,10 +142,10 @@ test.describe('map performance', () => {
     const mainThread = await run(false);
     const worker = await run(true);
     const report = {
-      cells: 5333,
+      cells: 37320, // Warsaw at resolution 10
       cpuSlowdown: Number(process.env['E2E_CPU_SLOWDOWN'] ?? 1),
-      mainThread: { compute: mainThread.compute, zoomOut: mainThread.zoomOut },
-      worker: { compute: worker.compute, zoomOut: worker.zoomOut },
+      mainThread: { compute: mainThread.compute, zoomIn: mainThread.zoomIn },
+      worker: { compute: worker.compute, zoomIn: worker.zoomIn },
     };
     await info.attach('map-performance.json', {
       body: JSON.stringify(report, null, 2),

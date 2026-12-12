@@ -343,14 +343,14 @@ async function seedPlaces(client: Client): Promise<void> {
 
 // ------------------------------------------------------------------ accessibility
 
-/** Ratio bands by distance from the origin; chosen so that every legend class appears. */
+/** Ratio bands by distance from the origin: one inside each ranged legend class (seed/reference/accessibility.sql). */
 function syntheticResult(distM: number, hasStop: boolean): { transit: number | null; car: number } {
   const car = Math.max(60, Math.round(90 + distM / 9)); // about 32 km/h plus parking
   if (!hasStop) {
     return { transit: null, car };
   }
   const ratio =
-    distM < 1000 ? 1.0 : distM < 2000 ? 1.4 : distM < 3000 ? 1.8 : distM < 4000 ? 2.5 : distM < 5000 ? 3.5 : null;
+    distM < 1000 ? 0.8 : distM < 2000 ? 1.15 : distM < 3000 ? 1.5 : distM < 4000 ? 2.0 : distM < 5000 ? 3.0 : null;
   return { transit: ratio === null ? null : Math.round(car * ratio), car };
 }
 

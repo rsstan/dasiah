@@ -10,9 +10,9 @@ Online part (per request, `accessibility`): steps 5 to 9.
    was imported before, the new version ends as `failed`: nothing new.
 2. Store the zip in object storage under `raw/<source>/<sha256>.zip`; `downloaded`.
 3. Stream each needed file (`agency`, `routes`, `stops`, `trips`, `stop_times`, `calendar`,
-   `calendar_dates`) into its `transit_staging` table with `COPY ... FROM STDIN`, selecting
+   `calendar_dates`, `frequencies`) into its `transit_staging` table with `COPY ... FROM STDIN`, selecting
    only the staged columns by header name and adding `feed_version_id`. Missing optional files
-   (`calendar` or `calendar_dates`) are fine. Strip the UTF-8 BOM. Set status `staged`.
+   (`calendar` or `calendar_dates`, `frequencies`) are fine. Strip the UTF-8 BOM. Set status `staged`.
 4. In one transaction: `CALL transit.promote_feed(id)`, `CALL transit.rebuild_transfers(id)`,
    `CALL transit.rebuild_hex_stop_access(id)`. On error: roll back, set `failed` with the message.
 5. Activation is a separate admin action (`CALL transit.activate_feed(id)`).
@@ -39,6 +39,14 @@ Notes:
 - Rows of `stops.txt` with `location_type` other than empty or 0 are stations or entrances and
   are skipped.
 - Extended route types (100 to 1700; Vilnius uses 800 for trolleybuses) are in the reference data.
+- Frequency-based trips (`frequencies.txt`; the Warsaw metro M1 and M2 are given only this way):
+  the trip in `trips.txt` is a template whose stop times give only the running times. For each
+  row `start_time`, `end_time`, `headway_secs`, `promote_feed` creates trips departing at
+  `start_time + k x headway_secs` (before `end_time`), gtfs id `<template>@<departure seconds>`,
+  with the template's stop times shifted, and removes the template. `exact_times = 0` ("about
+  every N seconds") is expanded the same way. Rows with an unknown trip, a headway of 0 or an
+  empty period fail the import. Before this was implemented (decision 2026-12-08) the metro ran
+  only from 00:00 to 00:39, so daytime maps went by bus and tram.
 - `promote_feed` refreshes planner statistics (`transit.analyze_feed_tables()`) after staging and
   before the stop_times step, and the importer does again at the end: without them the planner
   misjudges freshly inserted rows (see `docs/evidence/import.md`).
@@ -47,7 +55,8 @@ Notes:
 
 ## 2. Hexagon grid
 
-Per city, once (and when bounds change): `polygonToCells(bounds, h3_resolution)` with h3-js for
+Per city, once (and when the boundary or the resolution changes): `polygonToCells(bounds,
+h3_resolution)` with h3-js for
 every polygon of the boundary (a Polygon or a MultiPolygon), insert into `transit.hex_cells` with
 `cellToLatLng` as centroid; the boundary is stored in `cities.bounds` as a MultiPolygon (made
 valid with `ST_MakeValid`).
@@ -58,18 +67,32 @@ valid with `ST_MakeValid`).
 - **Cities added by the admin** (`POST /admin/cities`): the boundary comes from Nominatim
   (`/search?featureType=settlement&polygon_geojson=1&polygon_threshold=0.0005`, at most one
   request per second by its usage policy); the admin checks it on a map, and the grid is built in
-  the same request. A boundary whose area gives more than `MAX_GRID_CELLS` cells (default 30 000;
+  the same request. A boundary whose area gives more than `MAX_GRID_CELLS` cells (default 80 000;
   a region, not a city) is refused from its area first, before any cell is computed.
 
-Size at resolution 9: Warsaw 5 333 cells, Vilnius 4 339 (cells at these latitudes average
-about 0.097 km2). The command also recomputes the access stops of the city's validated and
+**Resolution:** 10 for every city (decision of 2026-12-07; before: 9), the default of
+`cities.h3_resolution`. A cell has an edge of about 76 m and about 0.015 km² (0.0138 km² at these
+latitudes).
+
+- `infra/compose/init.sh` (run by db-init on every start) rebuilds the grid of each city whose
+  cells are not at its resolution, from the boundary file or the stored boundary.
+
+Size at resolution 10: Warsaw 37 320 cells, Vilnius 30 388 (at resolution 9 it was 5 333 and
+4 339). The command also recomputes the access stops of the city's validated and
 active feed versions; `mv_city_coverage` shows the new grid after the next activation (only the
 view owner may refresh it, which `activate_feed` does).
 
 ## 3. Access stops and transfers (SQL procedures)
 
-- `rebuild_hex_stop_access`: for every cell, up to 5 nearest stops within 1 500 m of the
-  centroid, `walk_s = ceil(distance x 1.3 / 1.389)`.
+- `rebuild_hex_stop_access`: for every cell, every stop within the walking radius of the
+  fastest mode that serves it, plus the 5 nearest stops within 1 500 m of the centroid (so
+  sparse areas keep their access), `walk_s = ceil(distance x 1.3 / 1.389)`. The radius is
+  reference data per route type (`route_types.walk_radius_m`): metro and rail 1 000 m, tram
+  700 m, bus, trolleybus and the rest 500 m; a stop served by several modes takes the largest.
+  Only the 5 nearest stops were kept before: at a hub with dozens of stop poles they were a few
+  night bus poles and one platform, so the metro and the day lines a few hundred metres away
+  were missing and hubs looked hard to reach (Dworzec Centralny, decision 2026-12-07).
+  The origin side (section 6) takes every stop within 1 000 m.
 - `rebuild_transfers`: stop pairs within 300 m, same formula, both directions.
 - A cell with no row in `hex_stop_access` has no transit access.
 
@@ -168,15 +191,53 @@ waiting, trip past midnight, unreachable stop, origin next to the destination.
   of at most 500 destinations (polyline-encoded coordinates keep the URL short), a few chunks in
   parallel, each behind timeout, retry and circuit breaker.
 - Destinations are fixed per city (cell centroids), so the encoded chunks are prepared once.
-- `car_s = round(duration x CAR_TIME_FACTOR) + CAR_OVERHEAD_S` (defaults 1.0 and 0). `null`
-  from OSRM stays `null`. Durations below 60 s are raised to 60 s so the ratio is defined.
+- `car_s = round(duration x CAR_TIME_FACTOR x traffic(hour)) + CAR_OVERHEAD_S`. `null` from
+  OSRM stays `null`. Durations below 60 s are raised to 60 s so the ratio is defined.
+  - OSRM answers free-flow times: no traffic, no parking, the car waiting at the door. Next to
+    them every trip on foot and by transit looked two to five times slower, even by metro
+    (decision 2026-12-08, docs/plan.md B.5e).
+  - `traffic(hour)`: factor of the departure hour (the middle of the window), configured as
+    `CAR_TRAFFIC` (`services/accessibility/src/car/traffic.ts`). Default for Warsaw, from the
+    TomTom Traffic Index 2025 (congestion level = extra travel time over free flow): morning
+    rush hour 72.3 % -> 1.7 from 07 to 10; evening rush hour 1.8 from 15 to 19 (an assumption:
+    slightly above the morning, TomTom's evening figure was not used); the average over the whole week is 51.3 % including nights and
+    weekends, so working-day daytime is higher -> 1.5 from 10 to 15; shoulders 06 to 07 and 19
+    to 22 -> 1.3; night 22 to 06 -> 1.0. The values are rounded estimates, not measurements
+    per hour; one profile is used for every day of the week (maps default to a working day).
+    Cross-check against absolute times: on dasiah.app OSRM drives about 41 km/h in Warsaw
+    (median over cells 8-12 km from three origins, road length 1.3 x straight line), so 10 km
+    take about 14.5 min; TomTom gives 24 min 23 s on average and 27 min 31 s in the morning
+    rush hour, i.e. 1.7 and 1.9 times OSRM. The default factors do not overstate traffic.
+  - `CAR_OVERHEAD_S` (default 300 s): walking to the car, searching for a parking place and
+    walking from it. Measured parking search in large city centres is about 2 min (GPS study,
+    Transportation Research Part A 183, 2024); about 3 min of walking at both ends complete it.
+    One value for the whole city; a larger one for the centre would need a zone layer.
+  - `CAR_TIME_FACTOR` (default 1.0) scales every car time, e.g. for a city whose OSRM speeds
+    are known to be too high.
 - If any chunk fails after retries the calculation fails; partial maps are not stored.
 
 ## 8. Ratio and class
 
 Stored: `transit_s`, `car_s`, `has_stop`. Derived by `v_calculation_results`:
-`ratio = round(transit_s / car_s, 2)` and the legend class from `ratio_classes`. Changing
-thresholds, the walking model, K, the horizon or the car factors requires bumping `ALGO_VERSION`.
+`ratio = round(transit_s / car_s, 2)` and the legend class from `ratio_classes`.
+
+| Class | Ratio | Label |
+| --- | --- | --- |
+| excellent | below 1.0 | Transit faster than a car |
+| good | 1.0 to 1.3 | About as fast as a car |
+| fair | 1.3 to 1.7 | Noticeably slower |
+| poor | 1.7 to 2.5 | About twice as slow |
+| very_poor | 2.5 and more | Two and a half times slower or worse |
+
+The thresholds were 1.2 / 1.6 / 2 / 3 until the car time included traffic and parking; then most
+of a daytime map was dark green (Dworzec Centralny, weekday: 48 % at 08:00), although transit
+was 20 to 35 % slower than the car there. With the thresholds above the same maps spread over the
+classes: 08:00 excellent 12 %, good 57 %, fair 30 %; 12:00 5 %, 36 %, 51 %; 23:00 mostly poor
+(decision 2026-12-08). Classes are derived, so stored maps follow a threshold change at once;
+the Redis keys of the legend and of results carry a version (`LEGEND_VERSION` in
+`services/accessibility/src/http/routes.ts`) that changes with the thresholds. Changing the walking model, K, the horizon, the car factors or the grid
+resolution changes the stored times and requires bumping `ALGO_VERSION` (3 since the grid moved to resolution 10, 4 since access stops depend on
+the mode, 5 since the car time includes traffic and parking).
 
 ## 9. Caching and clean-up
 
@@ -199,13 +260,28 @@ thresholds, the walking model, K, the horizon or the car factors requires bumpin
 - Cells arrive as H3 indexes; polygons are built in the browser with `cellToBoundary` and drawn
   as one MapLibre `fill` layer coloured by class, placed below the basemap's first label layer so
   street and place names stay readable (`apps/web/src/map/`).
-- Zoom levels: below zoom 10 aggregate to resolution 7, 10 to 12 resolution 8, above 12
-  resolution 9 (`cellToParent`). A merged cell takes the median ratio, transit and car time of
+- Zoom levels: two only. In the overview, when the map is zoomed out so far that the whole city
+  fits with a 20 px margin (the zoom `cameraForBounds` gives for the city's bounds, plus 0.25),
+  the cells are merged into resolution 9 (`cellToParent`); any zoom further in shows the computed
+  cells of resolution 10 (never finer than the data). A merged cell takes the median ratio, transit and car time of
   its children that have a value and is classified with the legend (`minRatio` inclusive,
   `maxRatio` exclusive); if no child has a ratio it takes the most frequent special class
   (`unreachable` or `no_transit`), ties broken by legend order.
-- Smoothed look: faint white outline, opacity falling from 0.72 at zoom 9 to 0.5 at zoom 15; a
-  canvas-interpolated layer is an optional later improvement.
+- Smoothed look: faint white outline, opacity falling from 0.72 at zoom 9 to 0.5 at zoom 15.
+- Gradient view (switch in the legend, `view=gradient` in the query string): the same result
+  cells drawn as a smooth heatmap, without a new calculation (`apps/web/src/features/map/gradient.ts`,
+  in its own Web Worker). The resolution-10 cells are written at the pixel of their centre on a
+  grid of 1024 px (longer side) spaced evenly in Web Mercator over the city's bounds, and
+  smoothed by normalised convolution: the blurred sum of `ln(ratio)` divided by the blurred count
+  of cells with a ratio (three box blurs, close to a Gaussian with sigma 150 m). So cells without
+  a ratio do not pull the colour, and 0.8 and 1.25 are equally far from 1. The colour comes from a
+  continuous scale through the legend colours, each placed in the middle of its class (an open
+  class at 1.15 times its lower bound), so a value inside a class keeps the class colour and only
+  changes it smoothly near a boundary. Areas whose cells have no ratio are drawn in light grey,
+  mixed in by their share; the image fades out where the grid ends. It is a MapLibre `image`
+  source below the cells; the cells stay as a transparent layer, so a click still opens the popup
+  with the exact times of the cell under the pointer. For all of Warsaw (37 300 cells) the image
+  takes about 0.6 s in the worker.
 - Clicking a cell opens a popup with both times, the ratio and, for merged cells, how many cells
   the median covers; clicking outside the cells (or "Start here") picks a new start point.
 - Every city has its route `/cities/<code>` (the home page `/` lists the cities of the instance,

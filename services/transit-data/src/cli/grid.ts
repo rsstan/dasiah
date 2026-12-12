@@ -1,17 +1,24 @@
 // Builds the H3 grid of a city from its boundary and stores it (as svc_transit).
 //
 //   pnpm transit:grid --city waw [--boundary db/seed/reference/boundaries/waw.geojson]
+//   (without a file: db/seed/reference/boundaries/<city>.geojson, else the boundary stored in the database)
 //
 // Replaces cities.bounds with the boundary polygon, adds and removes cells, then recomputes the
 // access stops of every validated or active feed version of the city. The coverage view is
 // refreshed with the next activation.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertServiceRole, createDatabase, createLogger, createPool, transaction } from '@heatmap/common';
 import { loadServiceConfig } from '../config.ts';
-import { gridCells, type GeoJsonPolygon } from '../domain/grid.ts';
-import { findCity, loadedFeedVersions, rebuildHexStopAccess, replaceGrid } from '../repositories/cities.ts';
+import { gridCells, type GeoJsonArea } from '../domain/grid.ts';
+import {
+  findBoundary,
+  findCity,
+  loadedFeedVersions,
+  rebuildHexStopAccess,
+  replaceGrid,
+} from '../repositories/cities.ts';
 
 const ROOT = resolve(import.meta.dirname, '../../../..');
 
@@ -23,9 +30,14 @@ export async function gridCommand(args: string[], env: NodeJS.ProcessEnv = proce
   }
   const config = loadServiceConfig(env);
   const logger = createLogger({ service: 'transit-grid', level: config.LOG_LEVEL });
+  // The boundary: the given file, else the reference file of the city, else the stored one (cities
+  // added by the admin have no file).
   const file = values.boundary ?? resolve(ROOT, 'db/seed/reference/boundaries', `${code}.geojson`);
-  const feature = JSON.parse(readFileSync(file, 'utf8')) as { geometry?: GeoJsonPolygon } & GeoJsonPolygon;
-  const boundary = feature.geometry ?? feature;
+  const fromFile = values.boundary !== undefined || existsSync(file);
+  const read = (json: string): GeoJsonArea => {
+    const parsed = JSON.parse(json) as { geometry?: GeoJsonArea } & GeoJsonArea;
+    return parsed.geometry ?? parsed;
+  };
 
   const pool = createPool({
     connectionString: config.DATABASE_URL,
@@ -39,6 +51,11 @@ export async function gridCommand(args: string[], env: NodeJS.ProcessEnv = proce
     if (city === undefined) {
       throw new Error(`unknown city ${code}`);
     }
+    const stored = fromFile ? undefined : await findBoundary(db, code);
+    if (!fromFile && stored === undefined) {
+      throw new Error(`no boundary for ${code}: no file ${file} and none stored`);
+    }
+    const boundary = read(fromFile ? readFileSync(file, 'utf8') : (stored ?? ''));
     const cells = gridCells(boundary, city.h3Resolution);
     const counts = await transaction(db, async (trx) => {
       const changed = await replaceGrid(trx, city.cityId, JSON.stringify(boundary), cells);
