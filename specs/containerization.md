@@ -254,6 +254,12 @@ meaning of every variable is in [docs/06-runtime.md#configuration](../docs/06-ru
 
 So web cannot reach a database. The databases cannot reach the internet on the server. Only web
 publishes ports on the VPS (80, 443; Docker would bypass the host firewall for any other port).
+Locally every published port (PostgreSQL, RabbitMQ and its UI, Redis, Jaeger, OSRM, gateway, web)
+is bound to `127.0.0.1` in the base file itself, so every way of starting the stack (`pnpm
+full:up`, `pnpm infra:up`, `docker compose up`, the end-to-end stack) is safe by default: the
+tools of the machine reach them, other devices on the same Wi-Fi or LAN do not (Redis has no
+password, and Docker's rules sit in front of `ufw`). The overrides only remove ports, never open
+them wider.
 
 ## Volumes
 
