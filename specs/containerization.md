@@ -55,7 +55,7 @@ pnpm full:down                  # stop (data stays in the volumes)
 
 | Criterion | Where |
 | --- | --- |
-| A Dockerfile per service | [service.Dockerfile](../infra/docker/service.Dockerfile) for the four services and the gateway (one file, the service as build argument `SERVICE`); [web.Dockerfile](../infra/docker/web.Dockerfile); [tools.Dockerfile](../infra/docker/tools.Dockerfile) for the jobs |
+| A Dockerfile per service | Every service has its own image built from a Dockerfile: [service.Dockerfile](../infra/docker/service.Dockerfile) for the four services and the gateway (one shared recipe, the service and its port as build arguments `SERVICE` and `PORT`; why one file and not five: [Images](#one-recipe-for-the-node-services)); [web.Dockerfile](../infra/docker/web.Dockerfile); [tools.Dockerfile](../infra/docker/tools.Dockerfile) for the jobs |
 | Layers in the right order | manifests and lock file first, install, sources last ([Build](#build-layers-cache-clean-up)) |
 | `.dockerignore` | [.dockerignore](../.dockerignore) (services, web), [tools.Dockerfile.dockerignore](../infra/docker/tools.Dockerfile.dockerignore) |
 | Settings from ENV, nothing hard-coded | every setting is an environment variable, validated at start ([Environment variables](#environment-variables)) |
@@ -175,6 +175,40 @@ flowchart LR
 | `identity`, `transit-data`, `accessibility`, `places`, `gateway` | the services and the API gateway (Fastify on Node.js 24) | `node:24.12.0-alpine`: the runtime the code is written for, the smallest official Node image; TypeScript runs natively (no compile step) | 353-375 MB | multi-stage: dependencies installed in `deps` with `--prod` for this one service only, the runtime stage gets `/app` and the sources; the pnpm store is a cache mount; sources owned by root and read-only for `node` |
 | `web` | the React build served by Caddy, which also proxies `/api` to the gateway and serves `grafana.<domain>`; obtains TLS certificates | `caddy:2.11.9-alpine`: static files, reverse proxy and automatic HTTPS in one small binary | 103 MB | multi-stage: the Vite build in a Node stage, only `dist/` in the final image |
 | `tools` | one-shot and helper jobs: `db-init` (bootstrap, migrations, reference and demo data, the grid of Warsaw), the OSRM and geocoder stand-ins of local and test stacks | `node:24.12.0-alpine` + `psql` and `bash` | 452 MB (was 1.75 GB) | production dependencies of `@heatmap/db-tools` and three services only; caches removed |
+
+### One recipe for the Node services
+
+The four services and the gateway are built from one Dockerfile with build arguments, not from
+five copies of it. A deliberate choice:
+
+- **The recipe is the same.** All five are Fastify applications on Node.js 24 in one pnpm
+  workspace, with no compile step. Their Dockerfiles would match line for line except the
+  service's directory and its port, which is exactly what the build arguments carry.
+- **No copies to drift apart.** The Node version, the non-root user, read-only sources, the
+  health check and the layer order are set in one place. A security update of the base image or
+  a change to the health check cannot be applied to four services and forgotten for the fifth.
+- **Still one image per service, isolated.** Each service gets its own image, tag, build cache
+  and exposed port, and only its own production dependencies
+  (`pnpm install --prod --filter "{./$SERVICE}..."`):
+
+  | Image | `SERVICE` | `PORT` (`EXPOSE`) |
+  | --- | --- | --- |
+  | `identity` | `services/identity` | 3001 |
+  | `transit-data` | `services/transit-data` | 3002 |
+  | `accessibility` | `services/accessibility` | 3003 |
+  | `places` | `services/places` | 3004 |
+  | `gateway` | `apps/gateway` | 8080 |
+
+  The arguments are given in one place per build path: the `build.args` of each service in
+  [docker-compose.yml](../infra/compose/docker-compose.yml) (local stack, end-to-end stack,
+  server) and the image matrix in [ci.yml](../.github/workflows/ci.yml) (GitHub Container
+  Registry).
+- **Common practice for monorepos.** A parameterised Dockerfile is the usual way to build several
+  services of one workspace; images that differ in kind have their own files (`web`: Vite and
+  Caddy; `tools`: `psql` and the job scripts).
+
+A service that one day needs a different build (another runtime, native modules, a compile step)
+gets its own Dockerfile then.
 
 Third-party images (pinned):
 

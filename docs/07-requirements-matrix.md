@@ -141,7 +141,7 @@ Plan: `docs/plan.md`, phase I (I.2). Details and the criterion-by-criterion list
 
 | Requirement | Where | Evidence | Status |
 | --- | --- | --- | --- |
-| Dockerfile per service, layer order, `.dockerignore`, ENV, volumes, `EXPOSE` | `infra/docker/*.Dockerfile`, `.dockerignore`, `infra/compose/docker-compose.yml` | `specs/containerization.md#images` | ready |
+| Dockerfile per service, layer order, `.dockerignore`, ENV, volumes, `EXPOSE` | `infra/docker/*.Dockerfile` (one parameterised recipe for the five Node services, justified in `specs/containerization.md#one-recipe-for-the-node-services`), `.dockerignore`, `infra/compose/docker-compose.yml` | `specs/containerization.md#images` | ready |
 | Size, caches removed, multi-stage | services 353-375 MB, web 103 MB, tools 452 MB (was 1.75 GB) | `docs/evidence/containers.md#image-sizes` | ready |
 | No secrets in images, non-root, versioned images | env at run time; `USER node` / `USER caddy`; pinned tags, `:<commit>` | `docs/evidence/containers.md#users-of-the-processes` | ready |
 | Compose: one command, `depends_on`, isolated networks, volumes, `.env`/`.env.example` | `docker-compose.yml` (networks edge, app, data, monitoring) | 16 end-to-end tests pass on it | ready |
