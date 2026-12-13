@@ -277,11 +277,39 @@ does) loses nothing.
 
 ## Environment variables
 
-- **Compose level:** every name with a comment, no values, in [.env.example](../.env.example).
-  These are the passwords of the database roles and RabbitMQ, the JWT key, ports, the optional
-  real OSRM and geocoder, the monitoring and alert settings.
-- **Per service:** the full table with defaults is in
-  [docs/06-runtime.md#configuration](../docs/06-runtime.md#configuration). The main groups:
+Two levels: the variables Compose reads from the env file (below), and the variables of each
+service, which Compose builds from them (`DATABASE_URL`, `AMQP_URL`, ...).
+
+**Compose level.** Every variable a Compose file reads is named in
+[.env.example](../.env.example) with a comment: set to its local default, or commented out with
+who sets it. Secrets are empty there. A unit test
+([scripts/env-example.test.ts](../scripts/env-example.test.ts)) fails when a Compose file reads a
+variable the example does not name.
+
+| Variables | Default | Set by | Purpose |
+| --- | --- | --- | --- |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `heatmap`, `postgres`, – | `.env` | database and its superuser (bootstrap only) |
+| `DB_PASSWORD_APP_ADMIN`, `DB_PASSWORD_SVC_*`, `DB_PASSWORD_REPORTING` | – | `.env` | passwords of the login roles (migrations, one role per service, reports) |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | `heatmap`, – | `.env` | broker account of the services |
+| `JWT_PRIVATE_KEY`, `JWT_KEY_ID` | –, `local` | `.env` | Ed25519 key of identity for the access tokens |
+| `ACCESS_TTL_S`, `REFRESH_TTL_S`, `COOKIE_SECURE` | 900, 2592000, `true` | `.env` | token lifetimes, `Secure` on the refresh cookie |
+| `SEED_DEMO_PASSWORD` | random | `.env` | password of the demo accounts of the test seed |
+| `LOG_LEVEL`, `SHUTDOWN_TIMEOUT_MS`, `ALGO_VERSION`, `CAR_*` and the other service settings | see `.env.example` | `.env` | passed through to the services |
+| `PG_PORT`, `AMQP_PORT`, `RABBITMQ_UI_PORT`, `REDIS_PORT`, `JAEGER_UI_PORT`, `OTLP_HTTP_PORT` | 5432, 5672, 15672, 6379, 16686, 4318 | `.env` | host ports of the infrastructure, 127.0.0.1 only |
+| `WEB_PORT`, `GATEWAY_PORT` | 8000, 8080 | `.env` | host ports of the map and the gateway, 127.0.0.1 only |
+| `OSRM_WAW_PORT`, `OSRM_VNO_PORT` | 5001, 5002 | `.env` | host ports of the own OSRM servers (profile `osrm`) |
+| `PROMETHEUS_PORT`, `GRAFANA_PORT`, `ALERTMANAGER_PORT` | 9090, 3000, 9093 | `.env` | host ports of the monitoring (profile `monitoring`) |
+| `CONTAINER_OSRM_URLS`, `CONTAINER_OSRM_DEFAULT_URL`, `CONTAINER_OSRM_*` | unset: the stand-in | `.env`, Terraform | real car routing for the containers |
+| `CONTAINER_GEOCODER_URL`, `CONTAINER_GEOCODER_PROVIDER`, `CONTAINER_GEOCODER_MIN_INTERVAL_MS` | unset: the stand-in; `photon` | `.env`, Terraform | real geocoder for the containers |
+| `GRAFANA_ADMIN_PASSWORD`, `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `ALERT_DEADMAN_URL` | – | `.env`, Terraform | Grafana sign-in, alerts to Telegram, dead man's switch |
+| `IMAGE_REGISTRY`, `IMAGE_TAG` | `heatmap`, `local` (built here) | CI deployment (`infra/deploy/deploy.sh`) | images from the registry, tagged with the commit |
+| `SITE_ADDRESS`, `GRAFANA_SITE_ADDRESS`, `GRAFANA_ROOT_URL`, `GRAFANA_COOKIE_SECURE` | `:80`, `http://grafana.localhost`, `http://localhost:3000`, `false` | Terraform (`.env.vps`) | domains of the site and of Grafana; Caddy obtains their certificates |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (with `STORAGE_DRIVER`, `S3_BUCKET`) | unset: files on a volume | Terraform (`.env.vps`) | object storage of feeds, artifacts and backups |
+| `E2E_WEB_PORT`, `RATE_LIMIT_WINDOW_S` | 8088, 60 | `scripts/e2e.sh` (`.e2e/.env`) | test web page; rate limit window of 10 s in the tests |
+| `COMPOSE_PROJECT_NAME` | `heatmap` | Docker Compose | project name, a label of the logs |
+
+**Per service.** Every variable with its default and meaning is in the table of
+[docs/06-runtime.md#configuration](../docs/06-runtime.md#configuration). The main groups:
 
 | Group | Variables |
 | --- | --- |
