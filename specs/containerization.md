@@ -55,7 +55,7 @@ pnpm full:down                  # stop (data stays in the volumes)
 
 | Criterion | Where |
 | --- | --- |
-| A Dockerfile per service | [service.Dockerfile](../infra/docker/service.Dockerfile) for the four services and the gateway (one file, the service as build argument `SERVICE`); [web.Dockerfile](../infra/docker/web.Dockerfile); [tools.Dockerfile](../infra/docker/tools.Dockerfile) for the jobs |
+| A Dockerfile per service | Every service has its own image built from a Dockerfile: [service.Dockerfile](../infra/docker/service.Dockerfile) for the four services and the gateway (one shared recipe, the service and its port as build arguments `SERVICE` and `PORT`; why one file and not five: [Images](#one-recipe-for-the-node-services)); [web.Dockerfile](../infra/docker/web.Dockerfile); [tools.Dockerfile](../infra/docker/tools.Dockerfile) for the jobs |
 | Layers in the right order | manifests and lock file first, install, sources last ([Build](#build-layers-cache-clean-up)) |
 | `.dockerignore` | [.dockerignore](../.dockerignore) (services, web), [tools.Dockerfile.dockerignore](../infra/docker/tools.Dockerfile.dockerignore) |
 | Settings from ENV, nothing hard-coded | every setting is an environment variable, validated at start ([Environment variables](#environment-variables)) |
@@ -176,6 +176,40 @@ flowchart LR
 | `web` | the React build served by Caddy, which also proxies `/api` to the gateway and serves `grafana.<domain>`; obtains TLS certificates | `caddy:2.11.9-alpine`: static files, reverse proxy and automatic HTTPS in one small binary | 103 MB | multi-stage: the Vite build in a Node stage, only `dist/` in the final image |
 | `tools` | one-shot and helper jobs: `db-init` (bootstrap, migrations, reference and demo data, the grid of Warsaw), the OSRM and geocoder stand-ins of local and test stacks | `node:24.12.0-alpine` + `psql` and `bash` | 452 MB (was 1.75 GB) | production dependencies of `@heatmap/db-tools` and three services only; caches removed |
 
+### One recipe for the Node services
+
+The four services and the gateway are built from one Dockerfile with build arguments, not from
+five copies of it. A deliberate choice:
+
+- **The recipe is the same.** All five are Fastify applications on Node.js 24 in one pnpm
+  workspace, with no compile step. Their Dockerfiles would match line for line except the
+  service's directory and its port, which is exactly what the build arguments carry.
+- **No copies to drift apart.** The Node version, the non-root user, read-only sources, the
+  health check and the layer order are set in one place. A security update of the base image or
+  a change to the health check cannot be applied to four services and forgotten for the fifth.
+- **Still one image per service, isolated.** Each service gets its own image, tag, build cache
+  and exposed port, and only its own production dependencies
+  (`pnpm install --prod --filter "{./$SERVICE}..."`):
+
+  | Image | `SERVICE` | `PORT` (`EXPOSE`) |
+  | --- | --- | --- |
+  | `identity` | `services/identity` | 3001 |
+  | `transit-data` | `services/transit-data` | 3002 |
+  | `accessibility` | `services/accessibility` | 3003 |
+  | `places` | `services/places` | 3004 |
+  | `gateway` | `apps/gateway` | 8080 |
+
+  The arguments are given in one place per build path: the `build.args` of each service in
+  [docker-compose.yml](../infra/compose/docker-compose.yml) (local stack, end-to-end stack,
+  server) and the image matrix in [ci.yml](../.github/workflows/ci.yml) (GitHub Container
+  Registry).
+- **Common practice for monorepos.** A parameterised Dockerfile is the usual way to build several
+  services of one workspace; images that differ in kind have their own files (`web`: Vite and
+  Caddy; `tools`: `psql` and the job scripts).
+
+A service that one day needs a different build (another runtime, native modules, a compile step)
+gets its own Dockerfile then.
+
 Third-party images (pinned):
 
 | Image | Purpose |
@@ -220,6 +254,12 @@ meaning of every variable is in [docs/06-runtime.md#configuration](../docs/06-ru
 
 So web cannot reach a database. The databases cannot reach the internet on the server. Only web
 publishes ports on the VPS (80, 443; Docker would bypass the host firewall for any other port).
+Locally every published port (PostgreSQL, RabbitMQ and its UI, Redis, Jaeger, OSRM, gateway, web)
+is bound to `127.0.0.1` in the base file itself, so every way of starting the stack (`pnpm
+full:up`, `pnpm infra:up`, `docker compose up`, the end-to-end stack) is safe by default: the
+tools of the machine reach them, other devices on the same Wi-Fi or LAN do not (Redis has no
+password, and Docker's rules sit in front of `ufw`). The overrides only remove ports, never open
+them wider.
 
 ## Volumes
 
@@ -237,11 +277,39 @@ does) loses nothing.
 
 ## Environment variables
 
-- **Compose level:** every name with a comment, no values, in [.env.example](../.env.example).
-  These are the passwords of the database roles and RabbitMQ, the JWT key, ports, the optional
-  real OSRM and geocoder, the monitoring and alert settings.
-- **Per service:** the full table with defaults is in
-  [docs/06-runtime.md#configuration](../docs/06-runtime.md#configuration). The main groups:
+Two levels: the variables Compose reads from the env file (below), and the variables of each
+service, which Compose builds from them (`DATABASE_URL`, `AMQP_URL`, ...).
+
+**Compose level.** Every variable a Compose file reads is named in
+[.env.example](../.env.example) with a comment: set to its local default, or commented out with
+who sets it. Secrets are empty there. A unit test
+([scripts/env-example.test.ts](../scripts/env-example.test.ts)) fails when a Compose file reads a
+variable the example does not name.
+
+| Variables | Default | Set by | Purpose |
+| --- | --- | --- | --- |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | `heatmap`, `postgres`, – | `.env` | database and its superuser (bootstrap only) |
+| `DB_PASSWORD_APP_ADMIN`, `DB_PASSWORD_SVC_*`, `DB_PASSWORD_REPORTING` | – | `.env` | passwords of the login roles (migrations, one role per service, reports) |
+| `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | `heatmap`, – | `.env` | broker account of the services |
+| `JWT_PRIVATE_KEY`, `JWT_KEY_ID` | –, `local` | `.env` | Ed25519 key of identity for the access tokens |
+| `ACCESS_TTL_S`, `REFRESH_TTL_S`, `COOKIE_SECURE` | 900, 2592000, `true` | `.env` | token lifetimes, `Secure` on the refresh cookie |
+| `SEED_DEMO_PASSWORD` | random | `.env` | password of the demo accounts of the test seed |
+| `LOG_LEVEL`, `SHUTDOWN_TIMEOUT_MS`, `ALGO_VERSION`, `CAR_*` and the other service settings | see `.env.example` | `.env` | passed through to the services |
+| `PG_PORT`, `AMQP_PORT`, `RABBITMQ_UI_PORT`, `REDIS_PORT`, `JAEGER_UI_PORT`, `OTLP_HTTP_PORT` | 5432, 5672, 15672, 6379, 16686, 4318 | `.env` | host ports of the infrastructure, 127.0.0.1 only |
+| `WEB_PORT`, `GATEWAY_PORT` | 8000, 8080 | `.env` | host ports of the map and the gateway, 127.0.0.1 only |
+| `OSRM_WAW_PORT`, `OSRM_VNO_PORT` | 5001, 5002 | `.env` | host ports of the own OSRM servers (profile `osrm`) |
+| `PROMETHEUS_PORT`, `GRAFANA_PORT`, `ALERTMANAGER_PORT` | 9090, 3000, 9093 | `.env` | host ports of the monitoring (profile `monitoring`) |
+| `CONTAINER_OSRM_URLS`, `CONTAINER_OSRM_DEFAULT_URL`, `CONTAINER_OSRM_*` | unset: the stand-in | `.env`, Terraform | real car routing for the containers |
+| `CONTAINER_GEOCODER_URL`, `CONTAINER_GEOCODER_PROVIDER`, `CONTAINER_GEOCODER_MIN_INTERVAL_MS` | unset: the stand-in; `photon` | `.env`, Terraform | real geocoder for the containers |
+| `GRAFANA_ADMIN_PASSWORD`, `ALERT_TELEGRAM_BOT_TOKEN`, `ALERT_TELEGRAM_CHAT_ID`, `ALERT_DEADMAN_URL` | – | `.env`, Terraform | Grafana sign-in, alerts to Telegram, dead man's switch |
+| `IMAGE_REGISTRY`, `IMAGE_TAG` | `heatmap`, `local` (built here) | CI deployment (`infra/deploy/deploy.sh`) | images from the registry, tagged with the commit |
+| `SITE_ADDRESS`, `GRAFANA_SITE_ADDRESS`, `GRAFANA_ROOT_URL`, `GRAFANA_COOKIE_SECURE` | `:80`, `http://grafana.localhost`, `http://localhost:3000`, `false` | Terraform (`.env.vps`) | domains of the site and of Grafana; Caddy obtains their certificates |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (with `STORAGE_DRIVER`, `S3_BUCKET`) | unset: files on a volume | Terraform (`.env.vps`) | object storage of feeds, artifacts and backups |
+| `E2E_WEB_PORT`, `RATE_LIMIT_WINDOW_S` | 8088, 60 | `scripts/e2e.sh` (`.e2e/.env`) | test web page; rate limit window of 10 s in the tests |
+| `COMPOSE_PROJECT_NAME` | `heatmap` | Docker Compose | project name, a label of the logs |
+
+**Per service.** Every variable with its default and meaning is in the table of
+[docs/06-runtime.md#configuration](../docs/06-runtime.md#configuration). The main groups:
 
 | Group | Variables |
 | --- | --- |

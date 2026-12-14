@@ -17,4 +17,4 @@ services:
     ports: !reset []
   web:
     ports: !override
-      - '${E2E_WEB_PORT:-8088}:80'
+      - '127.0.0.1:${E2E_WEB_PORT:-8088}:80'

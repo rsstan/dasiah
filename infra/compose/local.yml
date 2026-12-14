@@ -10,7 +10,7 @@ services:
     ports: !reset []
   rabbitmq:
     ports: !override
-      - '${RABBITMQ_UI_PORT:-15672}:15672'
+      - '127.0.0.1:${RABBITMQ_UI_PORT:-15672}:15672'
   jaeger:
     ports: !override
-      - '${JAEGER_UI_PORT:-16686}:16686'
+      - '127.0.0.1:${JAEGER_UI_PORT:-16686}:16686'
